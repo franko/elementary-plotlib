@@ -58,7 +58,7 @@ void units::mark_label (char *lab, unsigned size, int mark) const
 {
     bool minus = (m_inf < 0);
     int asup = (minus ? -m_inf : m_sup);
-    char fmt[16];
+    char fmt[32];
 
     if (size < 16)
         return;
@@ -74,8 +74,8 @@ void units::mark_label (char *lab, unsigned size, int mark) const
         int base = (int) floor(asup * dmajor);
         int space = dec + (base > 0 ? (int)log10(base): 0) + 1 \
                     + (minus ? 1 : 0) + 1;
-        snprintf (fmt, 16, "%%%i.%if", space, dec);
-        fmt[15] = '\0';
+        snprintf (fmt, 32, "%%%i.%if", space, dec);
+        fmt[31] = '\0';
         snprintf (lab, size, fmt, mark * dmajor);
         lab[size-1] = '\0';
     }
