@@ -5,10 +5,48 @@
 #include "categories.h"
 #include "factor_labels.h"
 #include "sg_element.h"
+#include "text.h"
+
+#include <limits>
+#include <vector>
 
 namespace graphics {
 
 enum axis_e { x_axis, y_axis };
+
+class axis_layout {
+public:
+    struct margins {
+        double depth = 0.0;
+        double start = 0.0;
+        double end = 0.0;
+    };
+
+    explicit axis_layout(axis_e direction): m_direction(direction) {}
+
+    void fit_labels(double length, double start_gutter, double end_gutter);
+    void clear_labels() { m_rows.clear(); }
+    margins measure(double length, double max_label_length,
+                    double gutter_limit = std::numeric_limits<double>::infinity()) const;
+    void draw(virtual_canvas& canvas, const agg::trans_affine& area);
+
+private:
+    friend class axis;
+
+    struct label {
+        double position;
+        double offset;
+        agg::rect_d bounds;
+        std::unique_ptr<text> value;
+    };
+
+    using label_row = std::vector<label>;
+
+    axis_e m_direction;
+    sg_composite m_marks;
+    double m_mark_depth = 0.0;
+    std::vector<label_row> m_rows;
+};
 
 class axis {
 public:
@@ -87,29 +125,15 @@ public:
         }
     }
 
-    sg_composite draw(const agg::trans_affine& m, double& label_size, const double scale)
-    {
-        if (!active) {
-            label_size = 0.0;
-            return sg_composite();
-        }
-        if (m_comp_labels) {
-            draw_comp_labels_axis(m, label_size, scale);
-        } else if (use_categories) {
-            category_map::iterator clabels(categories);
-            return draw_with_labels(clabels, m, label_size, scale);
-        }
-        units_iterator ulabels(u, format_tag, label_format());
-        return draw_with_labels(ulabels, m, label_size, scale);
-    }
-
-protected:
-
-    sg_composite draw_with_labels(label_iterator& labels,
-        const agg::trans_affine& m, double& screen_size, const double scale);
-    sg_composite draw_comp_labels_axis(const agg::trans_affine& m, double& screen_size, const double scale);
+    axis_layout prepare(const agg::trans_affine& m, double label_size) const;
 
 private:
+    void prepare_ticks(axis_layout& layout, agg::path_storage& marks,
+                       label_iterator& labels, const agg::trans_affine& m,
+                       double label_size) const;
+    void prepare_factor_ticks(axis_layout& layout, agg::path_storage& marks,
+                              const agg::trans_affine& m, double label_size) const;
+
     double m_labels_angle;
     double m_labels_hjustif, m_labels_vjustif;
     char m_label_format[units::label_format_max_size];

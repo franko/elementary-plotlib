@@ -5,17 +5,97 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 namespace graphics {
-
-static double compute_scale(const agg::trans_affine& m)
-{
-    return m.scale() / 480.0;
-}
-
 namespace {
 
 constexpr double legend_padding = 8.0;
+constexpr double minimum_plot_extent = 40.0;
+// The glyph outlines can snap to a slightly different position when moved
+// from the measurement origin to the final pixel grid.
+constexpr double text_clearance = 1.0;
+
+bool area_is_valid(const agg::trans_affine& area)
+{
+    return area.sx >= minimum_plot_extent && area.sy >= minimum_plot_extent;
+}
+
+struct measured_title {
+    std::unique_ptr<text> value;
+    agg::rect_d ink;
+
+    double width() const { return value ? ink.x2 - ink.x1 : 0.0; }
+    double height() const { return value ? ink.y2 - ink.y1 : 0.0; }
+
+    std::unique_ptr<text> place(double left, double bottom) {
+        if (value) {
+            value->set_point(left - ink.x1, bottom - ink.y1);
+        }
+        return std::move(value);
+    }
+};
+
+measured_title measure_title(const char* content, double size, double angle)
+{
+    measured_title result;
+    result.value = std::make_unique<text>(content, size);
+    result.value->angle(angle);
+    if (!result.value->ink_bounds(result.ink)) {
+        result.value.reset();
+    }
+    return result;
+}
+
+measured_title fit_title(const str& content, double size, double angle,
+                         double width, double height)
+{
+    if (str_is_null(&content) || width <= 0.0 || height <= 0.0) {
+        return {};
+    }
+    const auto fits = [&](const measured_title& candidate) {
+        return candidate.value && candidate.width() <= width && candidate.height() <= height;
+    };
+    auto full = measure_title(content.cstr(), size, angle);
+    if (!full.value || fits(full)) {
+        return full;
+    }
+
+    auto best = measure_title("...", size, angle);
+    if (!fits(best)) {
+        return {};
+    }
+
+    // Choose a prefix ending at a character boundary so the exported text
+    // remains intact even when the input contains multibyte characters.
+    const std::string source(content.cstr());
+    std::vector<size_t> ends;
+    for (size_t end = 1; end < source.size(); ++end) {
+        if ((static_cast<unsigned char>(source[end]) & 0xC0) != 0x80) {
+            ends.push_back(end);
+        }
+    }
+    size_t first = 0, last = ends.size();
+    while (first < last) {
+        const size_t middle = first + (last - first) / 2;
+        const std::string shortened = source.substr(0, ends[middle]) + "...";
+        auto candidate = measure_title(shortened.c_str(), size, angle);
+        if (fits(candidate)) {
+            best = std::move(candidate);
+            first = middle + 1;
+        } else {
+            last = middle;
+        }
+    }
+    return best;
+}
+
+void draw_title(virtual_canvas& canvas, text* title)
+{
+    if (title) {
+        canvas.draw(*title, colors::black());
+    }
+}
 
 } // namespace
 
@@ -50,30 +130,40 @@ void plot::clear_drawing_queue()
     m_drawing_queue.clear();
 }
 
-static bool area_is_valid(const agg::trans_affine& b)
+agg::trans_affine plot::draw_virtual_canvas(canvas_type& canvas, const agg::trans_affine& slot)
 {
-    const double thresold = 40.0;
-    return (b.sx > thresold && b.sy > thresold);
-}
-
-void plot::draw_virtual_canvas(canvas_type& canvas, plot_layout& layout, const agg::rect_i* clip)
-{
-    before_draw();
-    draw_title(canvas, layout);
-    draw_outside_legends(canvas, layout);
-
-    if (area_is_valid(layout.plot_area))
-    {
-        draw_axis(canvas, layout, clip);
-        draw_elements(canvas, layout);
+    if (!global_fonts_initialized &&
+        (m_x_axis.active || m_y_axis.active || !str_is_null(&m_title) ||
+         !str_is_null(&m_x_axis.title) || !str_is_null(&m_y_axis.title))) {
+        initialize_fonts();
     }
-    draw_inside_legends(canvas, layout);
+    before_draw();
+    plot_layout layout = compute_plot_layout(slot);
+    const agg::rect_i clip = rect_of_slot_matrix<int>(slot);
+    if (layout.title) {
+        canvas.clip_logical_area(clip);
+        draw_title(canvas, layout.title.get());
+        canvas.reset_clipping();
+    }
+    const auto& active_area = layout.plot_active_area;
+    if (plot_layout::is_area_defined(active_area)) {
+        draw_outside_legends(canvas, layout, clip);
+        canvas.clip_logical_area(clip);
+        layout.x_ticks.draw(canvas, active_area);
+        layout.y_ticks.draw(canvas, active_area);
+        draw_title(canvas, layout.x_title.get());
+        draw_title(canvas, layout.y_title.get());
+        canvas.reset_clipping();
+        draw_elements(canvas, active_area);
+        draw_inside_legends(canvas, active_area, clip);
+    }
+    return active_area;
 }
 
-agg::trans_affine plot::get_model_matrix(const plot_layout& layout)
+agg::trans_affine plot::get_model_matrix(const agg::trans_affine& active_area)
 {
     agg::trans_affine m = m_trans;
-    trans_affine_compose (m, layout.plot_active_area);
+    trans_affine_compose(m, active_area);
     return m;
 }
 
@@ -86,11 +176,11 @@ void plot::clip_plot_area(canvas_type& canvas, const agg::trans_affine& area_mtx
     }
 }
 
-void plot::draw_elements(canvas_type& canvas, const plot_layout& layout)
+void plot::draw_elements(canvas_type& canvas, const agg::trans_affine& active_area)
 {
-    const agg::trans_affine m = get_model_matrix(layout);
+    const agg::trans_affine m = get_model_matrix(active_area);
 
-    clip_plot_area(canvas, layout.plot_active_area);
+    clip_plot_area(canvas, active_area);
 
     for (auto& layer : m_layers)
     {
@@ -136,117 +226,141 @@ void plot::draw_grid(const axis_e dir, const units& u,
     }
 }
 
-static inline double approx_text_height(double text_size)
-{
-    return text_size * 1.5;
-}
-
-plot_layout plot::compute_plot_layout(const agg::trans_affine& canvas_mtx, bool do_legends)
+plot_layout plot::compute_plot_layout(const agg::trans_affine& slot)
 {
     plot_layout layout;
-
-    const double sx = canvas_mtx.sx, sy = canvas_mtx.sy;
-    const double ppad = double(canvas_margin_prop_space) / 1000.0;
-    const double fpad = double(canvas_margin_fixed_space);
-    double dxl, dxr, dyb, dyt;
-
-    dxl = dxr = fpad + ppad * sx;
-    dyb = dyt = fpad + ppad * sy;
-
-    if (!str_is_null(&m_title))
-    {
-        const double scale = compute_scale(canvas_mtx);
-        const double ptpad = double(axis_title_prop_space) / 1000.0;
-        const double title_text_size = get_default_font_size(text_plot_title, scale);
-        const double th = approx_text_height(title_text_size);
-
-        double x = 0.5, y = 1.0;
-        canvas_mtx.transform(&x, &y);
-        y -= ptpad + dyt + title_text_size;
-
-        layout.title_pos = plot_layout::point(x, y);
-        layout.title_font_size = title_text_size;
-
-        dyt += 2 * ptpad + th;
+    agg::rect_d inner(slot.tx + plot_margin, slot.ty + plot_margin,
+                      slot.tx + slot.sx - plot_margin, slot.ty + slot.sy - plot_margin);
+    auto title = fit_title(m_title, plot_title_size, 0.0, inner.x2 - inner.x1,
+                           inner.y2 - inner.y1);
+    if (title.value) {
+        const double left = (inner.x1 + inner.x2 - title.width()) / 2.0;
+        inner.y2 -= title.height();
+        layout.title = title.place(left, inner.y2);
+        inner.y2 -= title_gap;
     }
 
-    if (do_legends) {
-        auto place_side_legend = [&](int location, bool left) {
-            legend* value = m_legend[location].get();
-            if (!value || value->empty()) {
-                return;
-            }
+    auto place_side_legend = [&](int location, bool left) {
+        legend* value = m_legend[location].get();
+        if (!value || value->empty()) {
+            return;
+        }
+        const legend_size size = value->measure(legend_direction::vertical);
+        const double width = size.width + 2.0 * legend_padding;
+        const double height = std::min(size.height + 2.0 * legend_padding,
+                                       std::max(0.0, inner.y2 - inner.y1));
+        const double x = left ? inner.x1 : inner.x2 - width;
+        const double y = (inner.y1 + inner.y2 - height) / 2.0;
+        layout.legend_area[location] = agg::trans_affine(width, 0.0, 0.0, height, x, y);
+        if (left) {
+            inner.x1 += width;
+        } else {
+            inner.x2 -= width;
+        }
+    };
+    place_side_legend(plot_legend_right, false);
+    place_side_legend(plot_legend_left, true);
 
-            const legend_size size = value->measure(legend_direction::vertical);
-            const double width = size.width + 2.0 * legend_padding;
-            const double height = size.height + 2.0 * legend_padding;
-            double x;
-            if (left) {
-                dxl += width;
-                x = canvas_mtx.tx + dxl - width;
-            } else {
-                dxr += width;
-                x = canvas_mtx.tx + sx - dxr;
-            }
-            const double y = canvas_mtx.ty + (sy - height) / 2.0;
-            layout.legend_area[location] = agg::trans_affine(width, 0.0, 0.0,
-                                                              height, x, y);
-        };
+    auto place_row_legend = [&](int location, bool top) {
+        legend* value = m_legend[location].get();
+        if (!value || value->empty()) {
+            return;
+        }
+        const double max_width = std::max(0.0, inner.x2 - inner.x1 - 2.0 * legend_padding);
+        const legend_size size = value->measure(legend_direction::horizontal, max_width);
+        const double width = std::min(size.width + 2.0 * legend_padding,
+                                      std::max(0.0, inner.x2 - inner.x1));
+        const double height = size.height + 2.0 * legend_padding;
+        const double x = (inner.x1 + inner.x2 - width) / 2.0;
+        const double y = top ? inner.y2 - height : inner.y1;
+        layout.legend_area[location] = agg::trans_affine(width, 0.0, 0.0, height, x, y);
+        if (top) {
+            inner.y2 -= height;
+        } else {
+            inner.y1 += height;
+        }
+    };
+    place_row_legend(plot_legend_bottom, false);
+    place_row_legend(plot_legend_top, true);
 
-        place_side_legend(plot_legend_right, false);
-        place_side_legend(plot_legend_left, true);
-
-        const double max_row_width = std::max(
-            0.0, sx - dxl - dxr - 2.0 * legend_padding);
-        auto place_row_legend = [&](int location, bool top) {
-            legend* value = m_legend[location].get();
-            if (!value || value->empty()) {
-                return;
-            }
-
-            const legend_size size = value->measure(legend_direction::horizontal,
-                                                     max_row_width);
-            const double width = size.width + 2.0 * legend_padding;
-            const double height = size.height + 2.0 * legend_padding;
-            const double available_width = sx - dxl - dxr;
-            const double x = canvas_mtx.tx + dxl +
-                             (available_width - width) / 2.0;
-            double y;
-            if (top) {
-                dyt += height;
-                y = canvas_mtx.ty + sy - dyt;
-            } else {
-                y = canvas_mtx.ty + dyb;
-                dyb += height;
-            }
-            layout.legend_area[location] = agg::trans_affine(width, 0.0, 0.0,
-                                                              height, x, y);
-        };
-
-        place_row_legend(plot_legend_bottom, false);
-        place_row_legend(plot_legend_top, true);
+    const agg::trans_affine area(inner.x2 - inner.x1, 0.0, 0.0,
+                                 inner.y2 - inner.y1, inner.x1, inner.y1);
+    if (area_is_valid(area)) {
+        layout_axes(layout, area);
     }
-
-    double x0 = canvas_mtx.tx + dxl, y0 = canvas_mtx.ty + dyb;
-    double ssx = sx - (dxl + dxr), ssy = sy - (dyb + dyt);
-    layout.plot_area = agg::trans_affine(ssx, 0.0, 0.0, ssy, x0, y0);
 
     return layout;
 }
 
-void plot::draw_title(canvas_type& canvas, const plot_layout& layout)
+void plot::layout_axes(plot_layout& layout, const agg::trans_affine& area)
 {
-    if (!str_is_null(&m_title))
-    {
-        const plot_layout::point& pos = layout.title_pos;
-        graphics::text title(m_title.cstr(), layout.title_font_size, 0.5, 0.0);
-        title.set_point(pos.x, pos.y);
-        title.apply_transform(identity_matrix, 1.0);
-        canvas.draw(title, colors::black());
+    layout.x_ticks = m_x_axis.prepare(m_trans, tick_label_size);
+    layout.y_ticks = m_y_axis.prepare(m_trans, tick_label_size);
+    auto x_title = fit_title(m_x_axis.title, axis_title_size, 0.0, area.sx, area.sy);
+    auto y_title = fit_title(m_y_axis.title, axis_title_size, M_PI / 2.0, area.sx, area.sy);
+
+    const auto measure_ends = [](const axis_layout& ticks, double length) {
+        // A long endpoint label must not use up the space needed by the data
+        // and interior labels. Budget at most half the spare length for both
+        // endpoint gutters, then test label positions on the resolved axis.
+        const double budget = std::max(0.0, length - minimum_plot_extent) / 4.0;
+        return ticks.measure(std::max(0.0, length - 2.0 * budget),
+                             std::max(0.0, length), budget);
+    };
+
+    axis_layout::margins x_ticks, y_ticks;
+    const auto measure_area = [&]() {
+        const double bottom = layout.x_ticks.measure(area.sx, area.sx).depth +
+                              (x_title.value ? x_title.height() + title_gap : 0.0) +
+                              text_clearance;
+        const double left = layout.y_ticks.measure(area.sy, area.sy).depth +
+                            (y_title.value ? y_title.width() + title_gap : 0.0) +
+                            text_clearance;
+        x_ticks = measure_ends(layout.x_ticks, area.sx - left - text_clearance);
+        y_ticks = measure_ends(layout.y_ticks, area.sy - bottom - text_clearance);
+        // Keep endpoint labels in their own bands at the lower-left corner.
+        const double x = left + x_ticks.start;
+        const double y = bottom + y_ticks.start;
+        return agg::trans_affine(area.sx - x - x_ticks.end - text_clearance, 0.0, 0.0,
+                                 area.sy - y - y_ticks.end - text_clearance,
+                                 area.tx + x, area.ty + y);
+    };
+    auto active = measure_area();
+    if (active.sx < minimum_plot_extent) {
+        layout.y_ticks.clear_labels();
     }
+    if (active.sy < minimum_plot_extent) {
+        layout.x_ticks.clear_labels();
+    }
+    if (!area_is_valid(active)) {
+        active = measure_area();
+    }
+    if (!area_is_valid(active)) {
+        layout.x_ticks.clear_labels();
+        layout.y_ticks.clear_labels();
+        x_title.value.reset();
+        y_title.value.reset();
+        active = measure_area();
+    }
+    if (!area_is_valid(active)) {
+        return;
+    }
+
+    layout.x_ticks.fit_labels(active.sx, x_ticks.start, x_ticks.end);
+    layout.y_ticks.fit_labels(active.sy, y_ticks.start, y_ticks.end);
+    if (x_title.width() > active.sx) {
+        x_title = fit_title(m_x_axis.title, axis_title_size, 0.0, active.sx, x_title.height());
+    }
+    if (y_title.height() > active.sy) {
+        y_title = fit_title(m_y_axis.title, axis_title_size, M_PI / 2.0, y_title.width(), active.sy);
+    }
+    layout.x_title = x_title.place(active.tx + (active.sx - x_title.width()) / 2.0, area.ty);
+    layout.y_title = y_title.place(area.tx, active.ty + (active.sy - y_title.height()) / 2.0);
+    layout.plot_active_area = active;
 }
 
-void plot::draw_outside_legends(canvas_type& canvas, const plot_layout& layout)
+void plot::draw_outside_legends(canvas_type& canvas, const plot_layout& layout,
+                                const agg::rect_i& slot_clip)
 {
     for (int k = plot_legend_right; k <= plot_legend_top; ++k) {
         legend* value = m_legend[k].get();
@@ -255,7 +369,10 @@ void plot::draw_outside_legends(canvas_type& canvas, const plot_layout& layout)
             continue;
         }
 
-        const agg::rect_i clip = rect_of_slot_matrix<int>(area);
+        agg::rect_i clip = rect_of_slot_matrix<int>(area);
+        if (!clip.clip(slot_clip)) {
+            continue;
+        }
         canvas.clip_logical_area(clip);
         const legend_direction direction =
             (k == plot_legend_bottom || k == plot_legend_top)
@@ -266,159 +383,60 @@ void plot::draw_outside_legends(canvas_type& canvas, const plot_layout& layout)
     }
 }
 
-void plot::draw_inside_legends(canvas_type& canvas, const plot_layout& layout,
+void plot::draw_inside_legends(canvas_type& canvas, const agg::trans_affine& active_area,
+                               const agg::rect_i& slot_clip,
                                opt_rect<double>* painted_bounds)
 {
-    if (!plot_layout::is_area_defined(layout.plot_active_area)) {
-        return;
-    }
-
-    if (clip_is_active()) {
-        clip_plot_area(canvas, layout.plot_active_area);
-    }
-
+    bool clipped = false;
     for (int k = plot_legend_inside_top_left;
          k <= plot_legend_inside_right; ++k) {
         legend* value = m_legend[k].get();
         if (!value) {
             continue;
         }
+        if (!clipped) {
+            canvas.clip_logical_area(clip_is_active() ? rect_of_slot_matrix<int>(active_area)
+                                                      : slot_clip);
+            clipped = true;
+        }
 
         switch (k) {
         case plot_legend_inside_top_left:
-            value->draw_inside(canvas, layout.plot_active_area,
-                               legend_corner::top_left, painted_bounds);
+            value->draw_inside(canvas, active_area, legend_corner::top_left, painted_bounds);
             break;
         case plot_legend_inside_top_right:
-            value->draw_inside(canvas, layout.plot_active_area,
-                               legend_corner::top_right, painted_bounds);
+            value->draw_inside(canvas, active_area, legend_corner::top_right, painted_bounds);
             break;
         case plot_legend_inside_bottom_left:
-            value->draw_inside(canvas, layout.plot_active_area,
-                               legend_corner::bottom_left, painted_bounds);
+            value->draw_inside(canvas, active_area, legend_corner::bottom_left, painted_bounds);
             break;
         case plot_legend_inside_bottom_right:
-            value->draw_inside(canvas, layout.plot_active_area,
-                               legend_corner::bottom_right, painted_bounds);
+            value->draw_inside(canvas, active_area, legend_corner::bottom_right, painted_bounds);
             break;
         case plot_legend_inside_top:
-            value->draw_inside_edge(canvas, layout.plot_active_area,
-                                    legend_edge::top, painted_bounds);
+            value->draw_inside_edge(canvas, active_area, legend_edge::top, painted_bounds);
             break;
         case plot_legend_inside_bottom:
-            value->draw_inside_edge(canvas, layout.plot_active_area,
-                                    legend_edge::bottom, painted_bounds);
+            value->draw_inside_edge(canvas, active_area, legend_edge::bottom, painted_bounds);
             break;
         case plot_legend_inside_left:
-            value->draw_inside_edge(canvas, layout.plot_active_area,
-                                    legend_edge::left, painted_bounds);
+            value->draw_inside_edge(canvas, active_area, legend_edge::left, painted_bounds);
             break;
         case plot_legend_inside_right:
-            value->draw_inside_edge(canvas, layout.plot_active_area,
-                                    legend_edge::right, painted_bounds);
+            value->draw_inside_edge(canvas, active_area, legend_edge::right, painted_bounds);
             break;
         }
     }
 
-    if (clip_is_active()) {
+    if (clipped) {
         canvas.reset_clipping();
     }
-}
-
-// Draw the axis elements and labels and set layout.plot_active_area
-// to the actual plotting are matrix.
-void plot::draw_axis(canvas_type& canvas, plot_layout& layout, const agg::rect_i* clip)
-{
-    const double scale = compute_scale(layout.plot_area);
-
-    if (clip)
-        canvas.clip_logical_area(*clip);
-
-    const agg::trans_affine& m = layout.plot_active_area;
-
-    const double label_text_size = get_default_font_size(text_axis_title, scale);
-    const double plpad = double(axis_label_prop_space) / 1000.0;
-    const double ptpad = double(axis_title_prop_space) / 1000.0;
-
-    double dx_label, dy_label;
-    sg_composite x_axis_comp = m_x_axis.draw(m_trans, dy_label, scale);
-    sg_composite y_axis_comp = m_y_axis.draw(m_trans, dx_label, scale);
-
-    double ppad_left = plpad, ppad_right = plpad;
-    double ppad_bottom = plpad, ppad_top = plpad;
-    double dx_left = dx_label, dx_right = 0.0;
-    double dy_bottom = dy_label, dy_top = 0.0;
-
-    if (!str_is_null(&m_y_axis.title))
-    {
-        dx_left += approx_text_height(label_text_size);
-        ppad_left += ptpad;
-    }
-
-    if (!str_is_null(&m_x_axis.title))
-    {
-        dy_bottom += approx_text_height(label_text_size);
-        ppad_bottom += ptpad;
-    }
-
-    const double sx = layout.plot_area.sx, sy = layout.plot_area.sy;
-    const double x0 = layout.plot_area.tx, y0 = layout.plot_area.ty;
-
-    const double xppad = (ppad_left + ppad_right);
-    const double lsx = (dx_left + dx_right + xppad * sx) / (1 + xppad);
-
-    const double yppad = (ppad_bottom + ppad_top);
-    const double lsy = (dy_bottom + dy_top + yppad * sy) / (1 + yppad);
-
-    const double sxr = sx - lsx;
-    const double syr = sy - lsy;
-
-    const double aax = x0 + dx_left + ppad_left * sxr;
-    const double aay = y0 + dy_bottom + ppad_bottom * syr;
-    layout.set_plot_active_area(sxr, syr, aax, aay);
-
-    const agg::trans_affine x_axis_mat(m.sx, 0.0, 0.0, 1.0,  m.tx, m.ty);
-    const agg::trans_affine y_axis_mat(1.0,  0.0, 0.0, m.sy, m.tx, m.ty);
-
-    x_axis_comp.draw(canvas, x_axis_mat);
-    y_axis_comp.draw(canvas, y_axis_mat);
-
-    if (!str_is_null(&m_x_axis.title))
-    {
-        double labx = m.sx * 0.5 + m.tx;
-        double laby = y0;
-
-        const char* text = m_x_axis.title.cstr();
-        graphics::text xlabel(text, label_text_size, 0.5, 0.0);
-        xlabel.set_point(labx, laby);
-        xlabel.apply_transform(identity_matrix, 1.0);
-
-        canvas.draw(xlabel, colors::black());
-    }
-
-    if (!str_is_null(&m_y_axis.title))
-    {
-        double labx = x0;
-        double laby = m.sy * 0.5 + m.ty;
-
-        const char* text = m_y_axis.title.cstr();
-        graphics::text ylabel(text, label_text_size, 0.5, 1.0);
-        ylabel.set_point(labx, laby);
-        ylabel.angle(M_PI/2.0);
-        ylabel.apply_transform(identity_matrix, 1.0);
-
-        canvas.draw(ylabel, colors::black());
-    }
-
-    if (clip)
-        canvas.reset_clipping();
 }
 
 void plot::set_axis_labels_angle(axis_e axis_dir, double angle)
 {
     get_axis(axis_dir).set_labels_angle(angle);
-    m_need_redraw = true;
-    compute_user_trans();
+    invalidate_layout();
 }
 
 void plot::set_units(bool _use_units)
@@ -427,7 +445,7 @@ void plot::set_units(bool _use_units)
     {
         m_x_axis.active = _use_units;
         m_y_axis.active = _use_units;
-        m_need_redraw = true;
+        invalidate_layout();
         compute_user_trans();
     }
 }

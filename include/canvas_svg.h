@@ -26,9 +26,8 @@ public:
     canvas_svg(FILE *f, double height):
         m_output(f), m_height(height), m_current_id(0)  { }
 
-    void clip_logical_area(const agg::rect_base<int>& clip) { }
-
-    void reset_clipping() { }
+    void clip_logical_area(const agg::rect_i& clip);
+    void reset_clipping();
 
     template <class VertexSource>
     void draw(VertexSource& vs, agg::rgba8 c)
@@ -63,6 +62,7 @@ public:
         fprintf(m_output, svg_header, w, h);
     }
     void write_end() {
+        reset_clipping();
         fputs(svg_end, m_output);
     }
 
@@ -88,6 +88,7 @@ private:
     FILE *m_output;
     double m_height;
     int m_current_id;
+    bool m_clipped = false;
 };
 
 template <> void canvas_svg::draw<elem_object>(elem_object& vs, agg::rgba8 c);

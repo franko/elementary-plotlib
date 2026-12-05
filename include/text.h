@@ -61,6 +61,11 @@ public:
         return m_text_label.get_text_height();
     }
 
+    bool ink_bounds(agg::rect_d& bounds) {
+        return agg::bounding_rect_single(*this, 0, &bounds.x1, &bounds.y1,
+                                         &bounds.x2, &bounds.y2);
+    }
+
     void set_point(double x, double y)
     {
         m_x = x;

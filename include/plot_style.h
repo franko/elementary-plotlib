@@ -1,17 +1,13 @@
 #pragma once
 
-enum text_class_e { text_axis_title, text_axis_labels, text_plot_title };
+namespace graphics {
 
-inline double get_default_font_size(text_class_e tc, double scale)
-{
-    const int base_size = \
-        (tc == text_axis_title ? 15 : \
-        (tc == text_axis_labels ? 14 : 18));
-    const double cscale = max(scale, 0.75);
-    return base_size * cscale;
-}
+constexpr double plot_title_size = 18.0;
+constexpr double axis_title_size = 15.0;
+constexpr double tick_label_size = 14.0;
 
-inline double std_line_width(double scale, double w = 1.0)
-{
-    return w * 1.5;
-}
+constexpr double plot_margin = 12.0;
+constexpr double title_gap = 6.0;
+constexpr double tick_label_gap = 4.0;
+
+} // namespace graphics

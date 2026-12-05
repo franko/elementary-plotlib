@@ -6,6 +6,8 @@
 
 #include "text.h"
 
+#include <string>
+
 namespace graphics {
 
 void
@@ -53,7 +55,7 @@ text::write_svg(int id, agg::rgba8 c, double h)
 
     int txt_size = text_height();
 
-    double x = 0.0, y = - m_vjustif * text_height() * 1.2;
+    double x = 0.0, y = -m_vjustif * text_height() * text_label::baseline_offset;
 
     if (!need_rotate) {
         x = x + m.tx;
@@ -62,13 +64,21 @@ text::write_svg(int id, agg::rgba8 c, double h)
         y = -y;
     }
 
-    const char* cont = get_text();
+    std::string escaped;
+    for (const char* p = content.cstr(); *p; ++p) {
+        switch (*p) {
+        case '&': escaped += "&amp;"; break;
+        case '<': escaped += "&lt;"; break;
+        case '>': escaped += "&gt;"; break;
+        default: escaped += *p; break;
+        }
+    }
     str txt = str::print("<text x=\"%g\" y=\"%g\" id=\"text%i\""        \
-                         " style=\"font-size:%i%s\">"                        \
+                         " style=\"font-size:%ipx%s\">"                      \
                          " <tspan id=\"tspan%i\">%s</tspan>" \
                          "</text>",
                          x, y, id, txt_size, style.cstr(),
-                         id, cont);
+                          id, escaped.c_str());
 
     if (need_rotate) {
         s = str::print("<g transform=\"matrix(%g,%g,%g,%g,%g,%g)\">%s</g>",

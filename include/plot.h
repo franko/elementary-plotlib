@@ -88,22 +88,7 @@ struct plot_layout {
         for (int k = 0; k < plot_legend_location_count; ++k) {
             set_area_undefined(legend_area[k]);
         }
-        set_area_undefined(plot_area);
         set_area_undefined(plot_active_area);
-    }
-
-    struct point {
-        point(double _x, double _y): x(_x), y(_y) {}
-        point() {}
-        double x, y;
-    };
-
-    void set_plot_active_area(double sx, double sy, double tx, double ty)
-    {
-        plot_active_area.sx = sx;
-        plot_active_area.sy = sy;
-        plot_active_area.tx = tx;
-        plot_active_area.ty = ty;
     }
 
     static void set_area_undefined(agg::trans_affine& m) {
@@ -112,19 +97,18 @@ struct plot_layout {
 
     static bool is_area_defined(const agg::trans_affine& m)
     {
-        return (m.sx > 0.0);
+        return m.sx > 0.0 && m.sy > 0.0;
     }
 
-    point title_pos;
-    double title_font_size;
+    std::unique_ptr<graphics::text> title, x_title, y_title;
+    graphics::axis_layout x_ticks{graphics::x_axis}, y_ticks{graphics::y_axis};
 
     agg::trans_affine legend_area[plot_legend_location_count];
-    agg::trans_affine plot_area;
     agg::trans_affine plot_active_area;
 };
 
 struct plot_render_info {
-    agg::trans_affine active_area;
+    agg::trans_affine active_area = agg::trans_affine_scaling(0.0);
     unsigned layout_generation = 0;
 };
 
@@ -133,13 +117,6 @@ namespace graphics {
 class plot {
 
     static const unsigned max_layers = 8;
-
-    enum {
-        axis_label_prop_space = 20,
-        axis_title_prop_space = 30,
-        canvas_margin_prop_space = 15,
-        canvas_margin_fixed_space = 4,
-    };
 
 protected:
     class item_list : public sg_drawable_list
@@ -258,9 +235,7 @@ public:
             throw std::invalid_argument("invalid legend location");
         }
         m_legend[where] = std::move(value);
-        m_layout_dirty = true;
-        m_need_redraw = true;
-        ++m_layout_generation;
+        invalidate_layout();
     }
 
     void clear_legend(int where) {
@@ -268,9 +243,7 @@ public:
             throw std::invalid_argument("invalid legend location");
         }
         m_legend[where].reset();
-        m_layout_dirty = true;
-        m_need_redraw = true;
-        ++m_layout_generation;
+        invalidate_layout();
     }
 
     axis& get_axis(axis_e axis_dir)
@@ -303,6 +276,7 @@ public:
     void set_xaxis_comp_labels(ptr_list<factor_labels>* labels)
     {
         m_x_axis.set_comp_labels(labels);
+        invalidate_layout();
     }
 
     void add(std::unique_ptr<sg_drawable> element);
@@ -372,6 +346,7 @@ public:
         if (!fmt)
         {
             get_axis(dir).clear_label_format();
+            invalidate_layout();
             return true;
         }
 
@@ -379,6 +354,7 @@ public:
         if (tag == units::format_invalid)
             return false;
         get_axis(dir).set_label_format(tag, fmt);
+        invalidate_layout();
         return true;
     }
 
@@ -406,14 +382,12 @@ public:
     void draw(drawing_context& dc, Canvas& canvas, const agg::trans_affine& m, plot_render_info* inf)
     {
         canvas_adapter<Canvas> vc(&canvas);
-        agg::rect_i clip = rect_of_slot_matrix<int>(m);
-        plot_layout layout = compute_plot_layout(m);
-        draw_virtual_canvas(vc, layout, &clip);
+        const agg::trans_affine active_area = draw_virtual_canvas(vc, m);
         m_need_redraw = false;
         m_layout_dirty = false;
         if (inf)
         {
-            inf->active_area = layout.plot_active_area;
+            inf->active_area = active_area;
             inf->layout_generation = m_layout_generation;
         }
     }
@@ -421,40 +395,29 @@ public:
     template <class Canvas>
     void draw(drawing_context& dc, Canvas& canvas, const agg::rect_i& r, plot_render_info* inf)
     {
-        canvas_adapter<Canvas> vc(&canvas);
-        agg::trans_affine mtx = affine_matrix(r);
-        plot_layout layout = compute_plot_layout(mtx);
-        draw_virtual_canvas(vc, layout, &r);
-        m_need_redraw = false;
-        m_layout_dirty = false;
-        if (inf)
-        {
-            inf->active_area = layout.plot_active_area;
-            inf->layout_generation = m_layout_generation;
-        }
+        draw(dc, canvas, affine_matrix(r), inf);
     }
 
 private:
-    void draw_virtual_canvas(canvas_type& canvas, plot_layout& layout, const agg::rect_i* r);
+    agg::trans_affine draw_virtual_canvas(canvas_type& canvas, const agg::trans_affine& slot);
 
     void draw_grid(const axis_e dir, const units& u,
                    const agg::trans_affine& user_mtx,
                    agg::path_storage& ln);
 
-    void draw_elements(canvas_type &canvas, const plot_layout& layout);
-
-    void draw_axis(canvas_type& can, plot_layout& layout, const agg::rect_i* clip = 0);
-
-    void draw_title(canvas_type& canvas, const plot_layout& layout);
-    void draw_outside_legends(canvas_type& canvas, const plot_layout& layout);
-    void draw_inside_legends(canvas_type& canvas, const plot_layout& layout,
+    void draw_elements(canvas_type& canvas, const agg::trans_affine& active_area);
+    void draw_outside_legends(canvas_type& canvas, const plot_layout& layout,
+                              const agg::rect_i& slot_clip);
+    void draw_inside_legends(canvas_type& canvas, const agg::trans_affine& active_area,
+                             const agg::rect_i& slot_clip,
                              opt_rect<double>* painted_bounds = nullptr);
 
-    plot_layout compute_plot_layout(const agg::trans_affine& canvas_mtx, bool do_legends = true);
+    plot_layout compute_plot_layout(const agg::trans_affine& slot);
+    void layout_axes(plot_layout& layout, const agg::trans_affine& area);
 
     // return the matrix that map from plot coordinates to screen
     // coordinates
-    agg::trans_affine get_model_matrix(const plot_layout& layout);
+    agg::trans_affine get_model_matrix(const agg::trans_affine& active_area);
 
     void clip_plot_area(canvas_type& canvas, const agg::trans_affine& canvas_mtx);
 
@@ -466,10 +429,16 @@ private:
     void calc_bounding_box();
     void set_opt_limits(const opt_rect<double>& r);
 
+    void invalidate_layout() {
+        m_layout_dirty = true;
+        m_need_redraw = true;
+        ++m_layout_generation;
+    }
+
     void set_string_property(str& property, const char *new_value) {
         if (strcmp(property.cstr(), new_value) != 0) {
             property = new_value;
-            m_need_redraw = true;
+            invalidate_layout();
         }
     }
 
@@ -521,17 +490,18 @@ private:
 template <class Canvas>
 void plot::draw_queue(plot::drawing_context& dc, Canvas& _canvas, const agg::trans_affine& canvas_mtx, const plot_render_info& inf, opt_rect<double>& bb)
 {
+    const agg::trans_affine& active_area = inf.active_area;
+    if (!plot_layout::is_area_defined(active_area)) {
+        return;
+    }
     canvas_adapter<Canvas> canvas(&_canvas);
     before_draw();
 
-    plot_layout layout = compute_plot_layout(canvas_mtx);
-    layout.plot_active_area = inf.active_area;
-
-    clip_plot_area(canvas, layout.plot_active_area);
+    clip_plot_area(canvas, active_area);
 
     const bool repaint_inside_legends =
         m_drawing_queue.size() != 0 || m_changes_pending.is_defined();
-    const agg::trans_affine m = get_model_matrix(layout);
+    const agg::trans_affine m = get_model_matrix(active_area);
     for (auto& d : m_drawing_queue)
     {
         opt_rect<double> painted_bounds;
@@ -545,7 +515,8 @@ void plot::draw_queue(plot::drawing_context& dc, Canvas& _canvas, const agg::tra
 
     if (repaint_inside_legends) {
         opt_rect<double> inside_bounds;
-        draw_inside_legends(canvas, layout, &inside_bounds);
+        draw_inside_legends(canvas, active_area, rect_of_slot_matrix<int>(canvas_mtx),
+                            &inside_bounds);
         bb.add<rect_union>(inside_bounds);
     }
     m_changes_accu.add<rect_union>(bb);

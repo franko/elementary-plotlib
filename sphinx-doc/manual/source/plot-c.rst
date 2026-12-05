@@ -144,3 +144,5 @@ Legend Locations
   .. c:function:: int elem_plot_write_svg(elem_plot *plot, const char *filename, double width, double height)
 
     Write the plot as a SVG file with the given filename, width and height.
+    As in a window, titles and tick labels keep their logical font sizes. A
+    smaller export may show fewer tick labels or shortened titles.

@@ -13,6 +13,10 @@ Plot
   When shown on the screen the plot will show all the objects it contains using for each of them a combination of stroking and filling.
   The plot will also display the X and Y axis with units and labels if the option :cpp:enumerator:`ShowUnits` is used.
 
+  Plot titles, axis titles, and tick labels have fixed logical font sizes in both
+  windows and SVG exports. At smaller sizes the plot may omit overlapping tick
+  labels or shorten titles to fit.
+
   The elements that belongs to a plot are organized in incremental *layers* of visualization that contains one or more graphical elements.
   Layers and be added or removed from a plot in an incremental fashion.
 
