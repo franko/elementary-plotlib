@@ -26,6 +26,7 @@ bool window_sdl::g_sdl_initialized = false;
 Uint32 window_sdl::g_user_event_type = -1;
 int window_sdl::g_sdl_init_status = -1;
 bool window_sdl::g_event_loop_entered = false;
+SDL_threadID window_sdl::g_event_thread_id = 0;
 std::mutex window_sdl::g_register_mutex;
 agg::pod_bvector<window_entry> window_sdl::g_window_entries;
 
@@ -92,6 +93,25 @@ void window_sdl::process_window_event(SDL_Event *event) {
     default:
         break;
     }
+}
+
+int SDLCALL window_sdl::live_resize_event_watch(void *, SDL_Event *event) {
+#if defined(__APPLE__) || defined(_WIN32) || defined(WIN32)
+    // AppKit and Win32 run live resizing in nested/modal event loops. SDL
+    // emits expose events from those loops, so handle them here rather than
+    // waiting for the outer SDL_WaitEvent loop to resume.
+    if (SDL_ThreadID() != g_event_thread_id || event->type != SDL_WINDOWEVENT) {
+        return 1;
+    }
+    if (event->window.event == SDL_WINDOWEVENT_EXPOSED) {
+        if (auto *window = select_on_window_id(event->window.windowID)) {
+            window->resize_window();
+        }
+    }
+#else
+    (void) event;
+#endif
+    return 1;
 }
 
 void window_sdl::destroy_textures() {
@@ -172,6 +192,10 @@ int window_sdl::initialize_sdl() {
     if (g_user_event_type == ((Uint32)-1)) {
         return (-1);
     }
+    g_event_thread_id = SDL_ThreadID();
+#if defined(__APPLE__) || defined(_WIN32) || defined(WIN32)
+    SDL_AddEventWatch(live_resize_event_watch, nullptr);
+#endif
     g_sdl_initialized = true;
     return 0;
 }

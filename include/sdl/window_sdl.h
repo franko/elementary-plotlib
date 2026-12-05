@@ -43,6 +43,7 @@ private:
     void register_window(SDL_Window *window, window_close_callback *close_callback);
     void unregister_window();
     void process_window_event(SDL_Event *event);
+    static int SDLCALL live_resize_event_watch(void *userdata, SDL_Event *event);
     void process_update_event();
     void process_navigation_event(const SDL_Event& event);
     void cancel_navigation();
@@ -84,6 +85,7 @@ private:
     static Uint32 g_user_event_type;
     static bool g_sdl_initialized;
     static int g_sdl_init_status;
+    static SDL_threadID g_event_thread_id;
 
     // Tells if the event loop was ever entered. Used to tell apart a failed
     // SDL initialization from a program that never started the event loop
