@@ -48,6 +48,34 @@ To make faster animations the graphical elements inside a plot can be organized 
 
 The window is used to show the plot on the screen. It can accomodate one plots or more by choosing a special layout. When a plot is updated by adding or removing some elements the window on the screen can be updated by calling a specific function.
 
+With the SDL2 backend, pass `elem::WindowNavigation` to `Plot::Show` or
+`Window::Start` (in C, `elem_window_navigation` to `elem_plot_show` or
+`elem_window_start`). For example:
+
+```cpp
+plot.Show(800, 600, elem::WindowResize | elem::WindowNavigation);
+plot.Wait();
+```
+
+The toolbar provides Home, Back, Forward, Pan, and Box zoom. Select Pan or
+Box zoom and drag inside a plot, or scroll over it to zoom around the pointer.
+The toolbar shows the data coordinates under the pointer. Use `p` and `o` to
+toggle modes, `Esc` to cancel a drag, and `Home` or the left/right arrows to
+navigate history. `Tab` and `Shift`+`Tab` move between buttons; `Enter` or
+`Space` activates the focused button.
+
+Each displayed plot has an independent view. Home restores current automatic
+or programmatic limits for all plots in the window. Navigation doesn't change
+the plot's SVG output. The requested window size includes the toolbar.
+
+Try the [navigation demo](samples/plot-navigation.cpp), which shows the same
+plot in two independently navigable slots:
+
+```sh
+meson compile -C build plot-navigation
+./build/samples/plot-navigation
+```
+
 Installing the library
 ---
 
@@ -104,7 +132,7 @@ Be aware that the library does not offer as many features as that other more adv
 
 Among the more important limitations of the current implementation:
 
-  - no mouse of keyboard events from the windows can be treated
+  - mouse and keyboard input are used for plot navigation; there is no public event callback API
   - no advanced text-layout capabilities
   - only a single type of font is available
   - no harware acceleration

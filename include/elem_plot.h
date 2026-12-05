@@ -29,10 +29,6 @@ public:
         m_plot_agent.update_windows();
     }
 
-    void clear_windows_pending_flags() {
-        m_plot_agent.clear_pending_flags();
-    }
-
     void add_window_link(elem_window *window, int slot_index) {
         m_plot_agent.add_window(window, slot_index);
     }

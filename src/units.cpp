@@ -20,6 +20,7 @@
 
 #include <stdio.h>
 #include <math.h>
+#include <limits>
 
 #include "utils.h"
 #include "units.h"
@@ -27,31 +28,38 @@
 
 void units::set(double yinf, double ysup, double spacefact)
 {
-    double del;
-
     if (ysup == yinf)
         ysup = yinf + 1.0;
+    if (!try_set(yinf, ysup, spacefact))
+        clear();
+}
 
-    del = (ysup - yinf) / spacefact;
-
-    order = (int) floor(log10(del));
-
-    double expf = pow(10, order);
+bool units::try_set(double yinf, double ysup, double spacefact)
+{
+    const double del = (ysup - yinf) / spacefact;
+    if (!(del > 0) || !isfinite(del))
+        return false;
+    const int exponent = int(floor(log10(del)));
+    const double expf = pow(10, exponent);
+    if (!(expf > 0))
+        return false;
     double delr = del / expf;
-
-    if (5 <= delr)
-        m_major = 5;
-    else if (2 <= delr)
-        m_major = 2;
-    else
-        m_major = 1;
-
-    m_inf = (int) floor(yinf / (m_major * expf) + 1e-5);
-    m_sup = (int) ceil (ysup / (m_major * expf) - 1e-5);
-
+    const int major = delr >= 5 ? 5 : (delr >= 2 ? 2 : 1);
+    const double step = major * expf;
+    const double first = floor(yinf / step + 1e-5);
+    const double last = ceil(ysup / step - 1e-5);
+    // Keep room for the iterator's final increment and for abs(m_inf).
+    constexpr int limit = std::numeric_limits<int>::max();
+    if (!(first > -limit && last < limit && last >= first) ||
+        !isfinite(first * step) || !isfinite(last * step))
+        return false;
+    order = exponent;
+    m_major = major;
+    m_inf = int(first);
+    m_sup = int(last);
     nb_decimals = (order < 0 ? -order : 0);
-
-    dmajor = m_major * expf;
+    dmajor = step;
+    return true;
 }
 
 void units::mark_label (char *lab, unsigned size, int mark) const
@@ -71,7 +79,7 @@ void units::mark_label (char *lab, unsigned size, int mark) const
     else
     {
         int dec = (nb_decimals < 10 ? nb_decimals : 9);
-        int base = (int) floor(asup * dmajor);
+        double base = floor(asup * dmajor);
         int space = dec + (base > 0 ? (int)log10(base): 0) + 1 \
                     + (minus ? 1 : 0) + 1;
         snprintf (fmt, 32, "%%%i.%if", space, dec);
@@ -94,6 +102,10 @@ void units::fmt_label(char* label, unsigned size, format_e tag, const char* fmt,
     {
     case format_int:
     {
+        if (val < std::numeric_limits<int>::min() || val > std::numeric_limits<int>::max()) {
+            mark_label(label, size, mark);
+            break;
+        }
         unsigned nchars = snprintf(label, size, fmt, int(val));
         if (nchars >= size)
             label[size-1] = 0;

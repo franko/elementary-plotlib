@@ -109,7 +109,17 @@ struct plot_layout {
 
 struct plot_render_info {
     agg::trans_affine active_area = agg::trans_affine_scaling(0.0);
+    agg::trans_affine data_to_screen;
+    agg::rect_d visible_bounds{};
+    bool interactive_clip = false;
     unsigned layout_generation = 0;
+    unsigned layer_clear_generation = 0;
+};
+
+struct plot_view {
+    const agg::rect_d* bounds = nullptr;
+    const agg::trans_affine* fixed_area = nullptr;
+    bool clip = false;
 };
 
 namespace graphics {
@@ -179,6 +189,8 @@ public:
             m_auto_limits(source.m_auto_limits), m_bbox_updated(source.m_bbox_updated),
             m_enlarged_layer(source.m_enlarged_layer), m_layout_dirty(source.m_layout_dirty),
             m_layout_generation(source.m_layout_generation),
+            m_layer_clear_generation(source.m_layer_clear_generation),
+            m_queue_generation(source.m_queue_generation),
             m_drawing_mutex() {
         for (unsigned k = 0; k < plot_legend_location_count; k++) {
             const legend *source_legend = source.m_legend[k].get();
@@ -197,6 +209,8 @@ public:
             m_auto_limits(source.m_auto_limits), m_bbox_updated(source.m_bbox_updated),
             m_enlarged_layer(source.m_enlarged_layer), m_layout_dirty(source.m_layout_dirty),
             m_layout_generation(source.m_layout_generation),
+            m_layer_clear_generation(source.m_layer_clear_generation),
+            m_queue_generation(source.m_queue_generation),
             m_drawing_mutex() {
         m_drawing_queue = std::move(source.m_drawing_queue);
         m_layers.swap(source.m_layers);
@@ -304,6 +318,8 @@ public:
     bool push_layer();
     bool pop_layer();
     void clear_current_layer();
+    bool has_drawing_queue() const { return m_drawing_queue.size() != 0; }
+    unsigned queue_generation() const { return m_queue_generation; }
 
     /* drawing queue related methods */
     void push_drawing_queue();
@@ -324,6 +340,7 @@ public:
     unsigned layout_generation() const {
         return m_layout_generation;
     }
+    unsigned layer_clear_generation() const { return m_layer_clear_generation; }
     void commit_pending_draw();
 
     void pad_mode(bool req)
@@ -332,7 +349,7 @@ public:
         if (req != ax.pad_units)
         {
             ax.pad_units = req;
-            m_need_redraw = true;
+            invalidate_layout();
             compute_user_trans();
         }
     };
@@ -379,47 +396,50 @@ public:
     void draw_queue(drawing_context& dc, Canvas& canvas, const agg::trans_affine& m, const plot_render_info& inf, opt_rect<double>& bbox);
 
     template <class Canvas>
-    void draw(drawing_context& dc, Canvas& canvas, const agg::trans_affine& m, plot_render_info* inf)
+    void draw(drawing_context& dc, Canvas& canvas, const agg::trans_affine& m,
+              plot_render_info* inf, const plot_view& view = {})
     {
         canvas_adapter<Canvas> vc(&canvas);
-        const agg::trans_affine active_area = draw_virtual_canvas(vc, m);
+        const plot_render_info rendered = draw_virtual_canvas(vc, m, view);
         m_need_redraw = false;
         m_layout_dirty = false;
         if (inf)
-        {
-            inf->active_area = active_area;
-            inf->layout_generation = m_layout_generation;
-        }
+            *inf = rendered;
     }
 
     template <class Canvas>
-    void draw(drawing_context& dc, Canvas& canvas, const agg::rect_i& r, plot_render_info* inf)
+    void draw(drawing_context& dc, Canvas& canvas, const agg::rect_i& r,
+              plot_render_info* inf, const plot_view& view = {})
     {
-        draw(dc, canvas, affine_matrix(r), inf);
+        draw(dc, canvas, affine_matrix(r), inf, view);
     }
 
+    static bool valid_view(const agg::rect_d& view);
+
 private:
-    agg::trans_affine draw_virtual_canvas(canvas_type& canvas, const agg::trans_affine& slot);
+    plot_render_info draw_virtual_canvas(canvas_type& canvas, const agg::trans_affine& slot,
+                                         const plot_view& view);
 
     void draw_grid(const axis_e dir, const units& u,
                    const agg::trans_affine& user_mtx,
                    agg::path_storage& ln);
 
-    void draw_elements(canvas_type& canvas, const agg::trans_affine& active_area);
+    void draw_elements(canvas_type& canvas, const plot_render_info& info);
     void draw_outside_legends(canvas_type& canvas, const plot_layout& layout,
                               const agg::rect_i& slot_clip);
     void draw_inside_legends(canvas_type& canvas, const agg::trans_affine& active_area,
                              const agg::rect_i& slot_clip,
-                             opt_rect<double>* painted_bounds = nullptr);
+                              opt_rect<double>* painted_bounds = nullptr,
+                              bool interactive_clip = false);
 
-    plot_layout compute_plot_layout(const agg::trans_affine& slot);
-    void layout_axes(plot_layout& layout, const agg::trans_affine& area);
+    plot_layout compute_plot_layout(const agg::trans_affine& slot, const agg::trans_affine& data,
+                                    const units* x_units, const units* y_units,
+                                    const plot_view& view);
+    void layout_axes(plot_layout& layout, const agg::trans_affine& area,
+                     const agg::trans_affine& data, const units* x_units, const units* y_units,
+                     const plot_view& view);
 
-    // return the matrix that map from plot coordinates to screen
-    // coordinates
-    agg::trans_affine get_model_matrix(const agg::trans_affine& active_area);
-
-    void clip_plot_area(canvas_type& canvas, const agg::trans_affine& canvas_mtx);
+    void clip_plot_area(canvas_type& canvas, const plot_render_info& info);
 
     void compute_user_trans();
 
@@ -484,6 +504,8 @@ private:
     bool m_enlarged_layer;
     bool m_layout_dirty;
     unsigned m_layout_generation = 0;
+    unsigned m_layer_clear_generation = 0;
+    unsigned m_queue_generation = 0;
     std::mutex m_drawing_mutex;
 };
 
@@ -497,18 +519,17 @@ void plot::draw_queue(plot::drawing_context& dc, Canvas& _canvas, const agg::tra
     canvas_adapter<Canvas> canvas(&_canvas);
     before_draw();
 
-    clip_plot_area(canvas, active_area);
+    clip_plot_area(canvas, inf);
 
-    const bool repaint_inside_legends =
-        m_drawing_queue.size() != 0 || m_changes_pending.is_defined();
-    const agg::trans_affine m = get_model_matrix(active_area);
+    const bool has_damage = !inf.interactive_clip && m_changes_pending.is_defined();
+    const bool repaint_inside_legends = has_drawing_queue() || has_damage;
     for (auto& d : m_drawing_queue)
     {
         opt_rect<double> painted_bounds;
-        d->draw(canvas, m, &painted_bounds);
+        d->draw(canvas, inf.data_to_screen, &painted_bounds);
         bb.add<rect_union>(painted_bounds);
     }
-    if (m_changes_pending.is_defined()) {
+    if (has_damage) {
         bb.add<rect_union>(m_changes_pending);
     }
     canvas.reset_clipping();
@@ -516,10 +537,11 @@ void plot::draw_queue(plot::drawing_context& dc, Canvas& _canvas, const agg::tra
     if (repaint_inside_legends) {
         opt_rect<double> inside_bounds;
         draw_inside_legends(canvas, active_area, rect_of_slot_matrix<int>(canvas_mtx),
-                            &inside_bounds);
+                             &inside_bounds, inf.interactive_clip);
         bb.add<rect_union>(inside_bounds);
     }
-    m_changes_accu.add<rect_union>(bb);
+    if (!inf.interactive_clip)
+        m_changes_accu.add<rect_union>(bb);
 }
 
 } /* namespace graphics */

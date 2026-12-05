@@ -41,6 +41,7 @@ enum {
     elem_window_hw_buffer         = 2,
     elem_window_keep_aspect_ratio = 4,
     elem_window_process_all_keys  = 8,
+    elem_window_navigation        = 16,
 };
 
 enum { elem_color_red = 0xB40000FF, elem_color_green = 0x00CC00ff, elem_color_blue = 0x0000B4FF, elem_color_yellow = 0xF5FE00FF, elem_color_black = 0x000000FF, elem_color_gray = 0xBBBBBBFF, elem_color_white = 0xFFFFFFFF, elem_color_none = 0 };

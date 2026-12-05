@@ -25,7 +25,6 @@ public:
     void add_window(elem_window *window, int slot_index);
     void update_windows();
     void clear();
-    void clear_pending_flags();
     agg::pod_bvector<elem_window *> linked_windows() const;
 private:
     agg::pod_bvector<window_index_pair> linked_windows_;

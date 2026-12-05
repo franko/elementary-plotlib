@@ -3,6 +3,7 @@
 #include <shlobj.h>
 #endif
 #include <sys/stat.h>
+#include <string>
 
 #include "render_config.h"
 #include "fatal.h"
@@ -18,9 +19,9 @@ graphics::gamma_type graphics::gamma(1.5);
 // Some people may notice colorer fringes but fonts looks sharper.
 agg::lcd_distribution_lut graphics::subpixel_lut(0.448, 0.184, 0.092);
 
-bool graphics::global_fonts_initialized = false;
-agg::font_engine_freetype_int32 global_font_eng;
-agg::font_cache_manager<agg::font_engine_freetype_int32> global_font_man(global_font_eng);
+thread_local bool graphics::fonts_initialized = false;
+static thread_local agg::font_engine_freetype_int32 font_eng;
+static thread_local agg::font_cache_manager<agg::font_engine_freetype_int32> font_man(font_eng);
 
 #if defined (WIN32) || defined (CYGWIN)
 const char *ttf_names[] = {"calibri.ttf", "arial.ttf", 0};
@@ -114,23 +115,30 @@ const char* graphics::get_fox_console_font_name()
 
 int graphics::initialize_fonts()
 {
-    const char* font_name = graphics::get_font_name();
-    if (!font_name)
-        fatal_exception("cannot find a suitable truetype font");
+    if (fonts_initialized)
+        return 0;
+    static const std::string font_name = [] {
+        const char* path = graphics::get_font_name();
+        if (!path)
+            fatal_exception("cannot find a suitable truetype font");
+        return std::string(path);
+    }();
     agg::glyph_rendering gren = agg::glyph_ren_outline;
-    if (!global_font_eng.load_font(font_name, 0, gren))
+    if (!font_eng.load_font(font_name.c_str(), 0, gren))
         fatal_exception("cannot load truetype font");
-    global_font_eng.hinting(true);
-    graphics::global_fonts_initialized = true;
+    font_eng.hinting(true);
+    fonts_initialized = true;
     return 0;
 }
 
 agg::font_engine_freetype_int32& graphics::font_engine()
 {
-    return global_font_eng;
+    initialize_fonts();
+    return font_eng;
 }
 
 agg::font_cache_manager<agg::font_engine_freetype_int32>& graphics::font_manager()
 {
-    return global_font_man;
+    initialize_fonts();
+    return font_man;
 }

@@ -113,9 +113,10 @@ void plot::add(std::unique_ptr<sg_drawable> elem)
     }
     const bool enlarge = m_auto_limits && !fit_inside(*elem);
     m_drawing_queue.add(std::move(elem));
+    ++m_queue_generation;
     if (enlarge) {
         m_bbox_updated = false;
-        m_need_redraw = true;
+        invalidate_layout();
         m_enlarged_layer = true;
     }
 }
@@ -128,25 +129,67 @@ void plot::push_drawing_queue()
 void plot::clear_drawing_queue()
 {
     m_drawing_queue.clear();
+    ++m_queue_generation;
 }
 
-agg::trans_affine plot::draw_virtual_canvas(canvas_type& canvas, const agg::trans_affine& slot)
+namespace {
+
+agg::trans_affine view_transform(const agg::rect_d& view)
 {
-    if (!global_fonts_initialized &&
+    const double sx = 1.0 / (view.x2 - view.x1);
+    const double sy = 1.0 / (view.y2 - view.y1);
+    return {sx, 0.0, 0.0, sy, -view.x1 * sx, -view.y1 * sy};
+}
+
+}
+
+bool plot::valid_view(const agg::rect_d& view)
+{
+    units x, y;
+    if (!x.try_set(view.x1, view.x2) || !y.try_set(view.y1, view.y2)) {
+        return false;
+    }
+    const auto data = view_transform(view);
+    return std::isfinite(data.sx) && std::isfinite(data.sy) &&
+           std::isfinite(data.tx) && std::isfinite(data.ty);
+}
+
+plot_render_info plot::draw_virtual_canvas(canvas_type& canvas, const agg::trans_affine& slot,
+                                          const plot_view& view)
+{
+    if (!fonts_initialized &&
         (m_x_axis.active || m_y_axis.active || !str_is_null(&m_title) ||
          !str_is_null(&m_x_axis.title) || !str_is_null(&m_y_axis.title))) {
         initialize_fonts();
     }
     before_draw();
-    plot_layout layout = compute_plot_layout(slot);
+    units x_units, y_units;
+    const auto* bounds = view.bounds;
+    const bool override_view = bounds && x_units.try_set(bounds->x1, bounds->x2) &&
+                               y_units.try_set(bounds->y1, bounds->y2);
+    const auto data = override_view ? view_transform(*bounds) : m_trans;
+    plot_layout layout = compute_plot_layout(slot, data, override_view ? &x_units : nullptr,
+                                             override_view ? &y_units : nullptr, view);
     const agg::rect_i clip = rect_of_slot_matrix<int>(slot);
     if (layout.title) {
         canvas.clip_logical_area(clip);
         draw_title(canvas, layout.title.get());
         canvas.reset_clipping();
     }
-    const auto& active_area = layout.plot_active_area;
+    plot_render_info info;
+    info.active_area = layout.plot_active_area;
+    info.interactive_clip = view.clip || override_view;
+    info.layout_generation = m_layout_generation;
+    info.layer_clear_generation = m_layer_clear_generation;
+    const auto& active_area = info.active_area;
     if (plot_layout::is_area_defined(active_area)) {
+        info.data_to_screen = data;
+        trans_affine_compose(info.data_to_screen, active_area);
+        info.visible_bounds = {-data.tx / data.sx, -data.ty / data.sy,
+                               (1.0 - data.tx) / data.sx, (1.0 - data.ty) / data.sy};
+        if (override_view) {
+            info.visible_bounds = *bounds;
+        }
         draw_outside_legends(canvas, layout, clip);
         canvas.clip_logical_area(clip);
         layout.x_ticks.draw(canvas, active_area);
@@ -154,38 +197,29 @@ agg::trans_affine plot::draw_virtual_canvas(canvas_type& canvas, const agg::tran
         draw_title(canvas, layout.x_title.get());
         draw_title(canvas, layout.y_title.get());
         canvas.reset_clipping();
-        draw_elements(canvas, active_area);
-        draw_inside_legends(canvas, active_area, clip);
+        draw_elements(canvas, info);
+        draw_inside_legends(canvas, active_area, clip, nullptr, info.interactive_clip);
     }
-    return active_area;
+    return info;
 }
 
-agg::trans_affine plot::get_model_matrix(const agg::trans_affine& active_area)
+void plot::clip_plot_area(canvas_type& canvas, const plot_render_info& info)
 {
-    agg::trans_affine m = m_trans;
-    trans_affine_compose(m, active_area);
-    return m;
-}
-
-void plot::clip_plot_area(canvas_type& canvas, const agg::trans_affine& area_mtx)
-{
-    if (this->clip_is_active())
+    if (clip_is_active() || info.interactive_clip)
     {
-        agg::rect_base<int> clip = rect_of_slot_matrix<int>(area_mtx);
+        agg::rect_base<int> clip = rect_of_slot_matrix<int>(info.active_area);
         canvas.clip_logical_area(clip);
     }
 }
 
-void plot::draw_elements(canvas_type& canvas, const agg::trans_affine& active_area)
+void plot::draw_elements(canvas_type& canvas, const plot_render_info& info)
 {
-    const agg::trans_affine m = get_model_matrix(active_area);
-
-    clip_plot_area(canvas, active_area);
+    clip_plot_area(canvas, info);
 
     for (auto& layer : m_layers)
     {
         for (auto& element : layer) {
-            element->draw(canvas, m);
+            element->draw(canvas, info.data_to_screen);
         }
     }
 
@@ -226,7 +260,9 @@ void plot::draw_grid(const axis_e dir, const units& u,
     }
 }
 
-plot_layout plot::compute_plot_layout(const agg::trans_affine& slot)
+plot_layout plot::compute_plot_layout(const agg::trans_affine& slot, const agg::trans_affine& data,
+                                     const units* x_units, const units* y_units,
+                                     const plot_view& view)
 {
     plot_layout layout;
     agg::rect_d inner(slot.tx + plot_margin, slot.ty + plot_margin,
@@ -286,18 +322,32 @@ plot_layout plot::compute_plot_layout(const agg::trans_affine& slot)
     const agg::trans_affine area(inner.x2 - inner.x1, 0.0, 0.0,
                                  inner.y2 - inner.y1, inner.x1, inner.y1);
     if (area_is_valid(area)) {
-        layout_axes(layout, area);
+        layout_axes(layout, area, data, x_units, y_units, view);
     }
 
     return layout;
 }
 
-void plot::layout_axes(plot_layout& layout, const agg::trans_affine& area)
+void plot::layout_axes(plot_layout& layout, const agg::trans_affine& area,
+                      const agg::trans_affine& data, const units* x_units, const units* y_units,
+                      const plot_view& view)
 {
-    layout.x_ticks = m_x_axis.prepare(m_trans, tick_label_size);
-    layout.y_ticks = m_y_axis.prepare(m_trans, tick_label_size);
+    layout.x_ticks = m_x_axis.prepare(data, tick_label_size, x_units);
+    layout.y_ticks = m_y_axis.prepare(data, tick_label_size, y_units);
     auto x_title = fit_title(m_x_axis.title, axis_title_size, 0.0, area.sx, area.sy);
     auto y_title = fit_title(m_y_axis.title, axis_title_size, M_PI / 2.0, area.sx, area.sy);
+
+    const auto place_titles = [&](const agg::trans_affine& active) {
+        if (x_title.width() > active.sx) {
+            x_title = fit_title(m_x_axis.title, axis_title_size, 0.0, active.sx, x_title.height());
+        }
+        if (y_title.height() > active.sy) {
+            y_title = fit_title(m_y_axis.title, axis_title_size, M_PI / 2.0, y_title.width(), active.sy);
+        }
+        layout.x_title = x_title.place(active.tx + (active.sx - x_title.width()) / 2.0, area.ty);
+        layout.y_title = y_title.place(area.tx, active.ty + (active.sy - y_title.height()) / 2.0);
+        layout.plot_active_area = active;
+    };
 
     const auto measure_ends = [](const axis_layout& ticks, double length) {
         // A long endpoint label must not use up the space needed by the data
@@ -310,12 +360,19 @@ void plot::layout_axes(plot_layout& layout, const agg::trans_affine& area)
 
     axis_layout::margins x_ticks, y_ticks;
     const auto measure_area = [&]() {
-        const double bottom = layout.x_ticks.measure(area.sx, area.sx).depth +
-                              (x_title.value ? x_title.height() + title_gap : 0.0) +
-                              text_clearance;
-        const double left = layout.y_ticks.measure(area.sy, area.sy).depth +
-                            (y_title.value ? y_title.width() + title_gap : 0.0) +
-                            text_clearance;
+        double x_depth = layout.x_ticks.measure(area.sx, area.sx).depth;
+        double y_depth = layout.y_ticks.measure(area.sy, area.sy).depth;
+        // Leave room for the additional digits that commonly appear on zoom.
+        if (view.clip && m_x_axis.active) {
+            x_depth = std::max(x_depth, std::min(32.0, area.sy * 0.16));
+        }
+        if (view.clip && m_y_axis.active) {
+            y_depth = std::max(y_depth, std::min(60.0, area.sx * 0.20));
+        }
+        const double bottom = x_depth + text_clearance +
+                              (x_title.value ? x_title.height() + title_gap : 0.0);
+        const double left = y_depth + text_clearance +
+                            (y_title.value ? y_title.width() + title_gap : 0.0);
         x_ticks = measure_ends(layout.x_ticks, area.sx - left - text_clearance);
         y_ticks = measure_ends(layout.y_ticks, area.sy - bottom - text_clearance);
         // Keep endpoint labels in their own bands at the lower-left corner.
@@ -325,6 +382,28 @@ void plot::layout_axes(plot_layout& layout, const agg::trans_affine& area)
                                  area.sy - y - y_ticks.end - text_clearance,
                                  area.tx + x, area.ty + y);
     };
+    if (view.fixed_area) {
+        const auto& fixed = *view.fixed_area;
+        const double left = fixed.tx - area.tx;
+        const double bottom = fixed.ty - area.ty;
+        const double right = area.sx - left - fixed.sx;
+        const double top = area.sy - bottom - fixed.sy;
+        const double x_title_band = x_title.value ? x_title.height() + title_gap : 0;
+        const double y_title_band = y_title.value ? y_title.width() + title_gap : 0;
+        if (left >= y_title_band && bottom >= x_title_band && right >= 0 && top >= 0) {
+            // New tick labels must fit the gutters of the displayed view so
+            // changing tick precision doesn't move the data under the pointer.
+            const double x_depth = std::max(0.0, bottom - x_title_band - text_clearance);
+            const double y_depth = std::max(0.0, left - y_title_band - text_clearance);
+            const double x_label_band = std::min(x_depth, layout.x_ticks.measure(fixed.sx, fixed.sx).depth);
+            const double y_label_band = std::min(y_depth, layout.y_ticks.measure(fixed.sy, fixed.sy).depth);
+            layout.x_ticks.fit_labels(fixed.sx, y_depth - y_label_band, right, x_depth);
+            layout.y_ticks.fit_labels(fixed.sy, x_depth - x_label_band, top, y_depth);
+            place_titles(fixed);
+            return;
+        }
+    }
+
     auto active = measure_area();
     if (active.sx < minimum_plot_extent) {
         layout.y_ticks.clear_labels();
@@ -348,15 +427,7 @@ void plot::layout_axes(plot_layout& layout, const agg::trans_affine& area)
 
     layout.x_ticks.fit_labels(active.sx, x_ticks.start, x_ticks.end);
     layout.y_ticks.fit_labels(active.sy, y_ticks.start, y_ticks.end);
-    if (x_title.width() > active.sx) {
-        x_title = fit_title(m_x_axis.title, axis_title_size, 0.0, active.sx, x_title.height());
-    }
-    if (y_title.height() > active.sy) {
-        y_title = fit_title(m_y_axis.title, axis_title_size, M_PI / 2.0, y_title.width(), active.sy);
-    }
-    layout.x_title = x_title.place(active.tx + (active.sx - x_title.width()) / 2.0, area.ty);
-    layout.y_title = y_title.place(area.tx, active.ty + (active.sy - y_title.height()) / 2.0);
-    layout.plot_active_area = active;
+    place_titles(active);
 }
 
 void plot::draw_outside_legends(canvas_type& canvas, const plot_layout& layout,
@@ -384,8 +455,8 @@ void plot::draw_outside_legends(canvas_type& canvas, const plot_layout& layout,
 }
 
 void plot::draw_inside_legends(canvas_type& canvas, const agg::trans_affine& active_area,
-                               const agg::rect_i& slot_clip,
-                               opt_rect<double>* painted_bounds)
+                              const agg::rect_i& slot_clip,
+                              opt_rect<double>* painted_bounds, bool interactive_clip)
 {
     bool clipped = false;
     for (int k = plot_legend_inside_top_left;
@@ -395,8 +466,8 @@ void plot::draw_inside_legends(canvas_type& canvas, const agg::trans_affine& act
             continue;
         }
         if (!clipped) {
-            canvas.clip_logical_area(clip_is_active() ? rect_of_slot_matrix<int>(active_area)
-                                                      : slot_clip);
+            canvas.clip_logical_area((clip_is_active() || interactive_clip)
+                                     ? rect_of_slot_matrix<int>(active_area) : slot_clip);
             clipped = true;
         }
 
@@ -473,14 +544,14 @@ void plot::set_limits(const agg::rect_base<double>& r)
 {
     m_rect.set(r);
     update_units();
-    m_need_redraw = true;
+    invalidate_layout();
 }
 
 void plot::unset_limits()
 {
     m_rect.clear();
     update_units();
-    m_need_redraw = true;
+    invalidate_layout();
 }
 
 bool plot::push_layer()
@@ -516,7 +587,7 @@ bool plot::pop_layer()
     m_layers.pop_back();
 
     clear_drawing_queue();
-    m_need_redraw = true;
+    invalidate_layout();
 
     if (m_auto_limits) {
         if (m_enlarged_layer)
@@ -540,6 +611,7 @@ void plot::clear_current_layer()
     item_list* current = current_layer();
     clear_drawing_queue();
     current->clear();
+    ++m_layer_clear_generation;
     m_changes_pending = m_changes_accu;
     m_changes_accu.clear();
 

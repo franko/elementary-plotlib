@@ -31,7 +31,7 @@ agg::pod_bvector<window_entry> window_sdl::g_window_entries;
 
 window_sdl::window_sdl(graphics::window_surface& window_surface):
     m_window(nullptr), m_renderer(nullptr), m_texture(nullptr),
-    m_window_surface(window_surface)
+    m_window_surface(window_surface), m_navigation(window_surface)
 {
 }
 
@@ -53,29 +53,34 @@ static Uint32 config_sdl_pixel_format() {
 
 void window_sdl::process_window_event(SDL_Event *event) {
     switch (event->window.event) {
-    case SDL_WINDOWEVENT_SHOWN: {
-        int w, h, w_pixels, h_pixels;
-        SDL_GL_GetDrawableSize(m_window, &w_pixels, &h_pixels);
-        SDL_GetWindowSize(m_window, &w, &h);
-        m_window_surface.resize(w, h, w_pixels, h_pixels);
-        m_window_surface.render();
+    case SDL_WINDOWEVENT_SHOWN:
+        resize_window();
         set_status(graphics::window_running);
         break;
-    }
-    case SDL_WINDOWEVENT_RESIZED: {
-        int w = event->window.data1, h = event->window.data2;
-        int w_pixels, h_pixels;
-        SDL_GL_GetDrawableSize(m_window, &w_pixels, &h_pixels);
-        setup_renderer(w_pixels, h_pixels);
-        m_window_surface.resize(w, h, w_pixels, h_pixels);
-        m_window_surface.render();
+    case SDL_WINDOWEVENT_RESIZED:
+    case SDL_WINDOWEVENT_SIZE_CHANGED:
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+    case SDL_WINDOWEVENT_DISPLAY_CHANGED:
+#endif
+        resize_window();
         break;
-    }
     case SDL_WINDOWEVENT_EXPOSED:
         m_window_surface.update_window_area();
         break;
+    case SDL_WINDOWEVENT_LEAVE:
+        if (!m_navigation.dragging()) {
+            m_pointer.reset();
+            request_navigation_frame();
+        }
+        break;
+    case SDL_WINDOWEVENT_FOCUS_LOST:
+        cancel_navigation();
+        m_pointer.reset();
+        request_navigation_frame(true);
+        break;
     case SDL_WINDOWEVENT_CLOSE:
-        SDL_DestroyTexture(m_texture);
+        cancel_navigation();
+        destroy_textures();
         SDL_DestroyRenderer(m_renderer);
         SDL_DestroyWindow(m_window);
         set_status(graphics::window_closed);
@@ -89,18 +94,47 @@ void window_sdl::process_window_event(SDL_Event *event) {
     }
 }
 
-void window_sdl::setup_renderer(int w, int h) {
-    // We assume the renderer and texture are always either both initialized
-    // or null.
-    if (m_renderer) {
+void window_sdl::destroy_textures() {
+    if (m_texture) {
         SDL_DestroyTexture(m_texture);
-        SDL_DestroyRenderer(m_renderer);
+        m_texture = nullptr;
     }
-    m_renderer = SDL_CreateRenderer(m_window, -1, 0);
-    // We use for the texture the same pixel format of the render_config.h
-    // file to match the pixel format used in the window_surface.
-    m_texture = SDL_CreateTexture(m_renderer, config_sdl_pixel_format(), SDL_TEXTUREACCESS_STREAMING, w, h);
-    assert(m_renderer != nullptr && m_texture != nullptr);
+    if (m_toolbar_texture) {
+        SDL_DestroyTexture(m_toolbar_texture);
+        m_toolbar_texture = nullptr;
+    }
+}
+
+void window_sdl::resize_window() {
+    int w, h, pw, ph;
+    SDL_GetWindowSize(m_window, &w, &h);
+    if (SDL_GetRendererOutputSize(m_renderer, &pw, &ph) != 0 ||
+        w <= 0 || h <= 0 || pw <= 0 || ph <= 0 ||
+        (m_texture && w == m_width && h == m_height &&
+         pw == m_pixel_width && ph == m_pixel_height)) {
+        return;
+    }
+    cancel_navigation();
+    destroy_textures();
+    m_width = w;
+    m_height = h;
+    m_pixel_width = pw;
+    m_pixel_height = ph;
+    m_toolbar_height = m_navigation.enabled() ? std::min(h - 1, w < 555 ? 54 : 34) : 0;
+    m_toolbar_pixels = std::min(ph - 1, int(std::lround(double(ph) * m_toolbar_height / h)));
+    const int plot_pixels = ph - m_toolbar_pixels;
+    m_texture = SDL_CreateTexture(m_renderer, config_sdl_pixel_format(),
+                                  SDL_TEXTUREACCESS_STREAMING, pw, plot_pixels);
+    if (m_toolbar_pixels) {
+        m_toolbar_texture = SDL_CreateTexture(m_renderer, config_sdl_pixel_format(),
+                                              SDL_TEXTUREACCESS_STREAMING, pw, m_toolbar_pixels);
+    }
+    if (m_texture && m_window_surface.resize(w, h - m_toolbar_height, pw, plot_pixels)) {
+        m_window_surface.render();
+        m_window_surface.update_window_area();
+    } else {
+        destroy_textures();
+    }
 }
 
 void window_sdl::process_update_event() {
@@ -156,9 +190,13 @@ void window_sdl::event_loop(status_notifier<task_status> *initialization) {
     // windows so that the user's function can reach its end.
     bool user_thread_done = false;
     while (!user_thread_done) {
-        int event_status = SDL_WaitEvent(&event);
+        const int timeout = flush_navigation_frames();
+        int event_status = timeout < 0 ? SDL_WaitEvent(&event) : SDL_WaitEventTimeout(&event, timeout);
         if (event_status == 0) {
-            break;
+            if (timeout < 0) {
+                break;
+            }
+            continue;
         }
         switch (event.type) {
         case SDL_QUIT:
@@ -172,6 +210,26 @@ void window_sdl::event_loop(status_notifier<task_status> *initialization) {
                 }
                 break;
             }
+        case SDL_MOUSEMOTION:
+        case SDL_MOUSEBUTTONDOWN:
+        case SDL_MOUSEBUTTONUP:
+        case SDL_MOUSEWHEEL:
+        case SDL_KEYDOWN: {
+            Uint32 window_id;
+            if (event.type == SDL_MOUSEMOTION) {
+                window_id = event.motion.windowID;
+            } else if (event.type == SDL_MOUSEWHEEL) {
+                window_id = event.wheel.windowID;
+            } else if (event.type == SDL_KEYDOWN) {
+                window_id = event.key.windowID;
+            } else {
+                window_id = event.button.windowID;
+            }
+            if (auto* window = select_on_window_id(window_id)) {
+                window->process_navigation_event(event);
+            }
+            break;
+        }
         default:
             if (event.type == window_sdl::g_user_event_type) {
                 if (event.user.code == kUpdateRegion) {
@@ -197,6 +255,7 @@ void window_sdl::event_loop(status_notifier<task_status> *initialization) {
                         create->notify();
                         break;
                     }
+                    message.this_window->m_navigation.enable(message.flags & graphics::window_navigation_flag);
                     message.this_window->setup_sdl_window(window);
                     message.this_window->register_window(window, message.callback);
                     message.return_code = window_create_message::success;
@@ -214,9 +273,10 @@ void window_sdl::event_loop(status_notifier<task_status> *initialization) {
 
 void window_sdl::setup_sdl_window(SDL_Window *window) {
     m_window = window;
-    int w, h;
-    SDL_GL_GetDrawableSize(m_window, &w, &h);
-    setup_renderer(w, h);
+    m_renderer = SDL_CreateRenderer(m_window, -1, 0);
+    if (!m_renderer) {
+        fatal_exception("could not create SDL renderer");
+    }
 }
 
 void window_sdl::register_window(SDL_Window *window, window_close_callback *close_callback) {
@@ -319,6 +379,9 @@ void window_sdl::start(unsigned width, unsigned height, unsigned flags, window_c
 }
 
 void window_sdl::update_region(const graphics::image& src_img, const agg::rect_i& r) {
+    if (!m_texture || r.x2 <= r.x1 || r.y2 <= r.y1) {
+        return;
+    }
     SDL_Rect rect;
     rect.x = r.x1;
     rect.y = src_img.height() - r.y2;
@@ -329,12 +392,15 @@ void window_sdl::update_region(const graphics::image& src_img, const agg::rect_i
 
     Uint8 *pixels;
     int pitch;
-    SDL_LockTexture(m_texture, &rect, (void **) &pixels, &pitch);
+    if (SDL_LockTexture(m_texture, &rect, (void **) &pixels, &pitch) != 0) {
+        return;
+    }
     rendering_buffer dst(pixels, r.x2 - r.x1, r.y2 - r.y1, -pitch);
     dst.copy_from(src_view);
     SDL_UnlockTexture(m_texture);
-    SDL_RenderCopy(m_renderer, m_texture, NULL, NULL);
-    SDL_RenderPresent(m_renderer);
+    if (!m_defer_present) {
+        present();
+    }
 }
 
 /* When querying about the status of the window in the method below and

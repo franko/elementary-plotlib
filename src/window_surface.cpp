@@ -1,221 +1,262 @@
 #include "window_surface.h"
-#include "window_flags.h"
 
-#include "util/agg_color_conv_rgb8.h"
-
-#include "debug_priv.h"
-#include "fatal.h"
 #include "colors.h"
+#include "debug_priv.h"
 
 namespace graphics {
 
-window_surface::window_surface(const char* split_str):
-m_img(), m_save_img(), m_window(nullptr), m_canvas(nullptr)
+namespace {
+
+bool same_view(const std::optional<agg::rect_d>& a, const std::optional<agg::rect_d>& b)
+{
+    if (!a || !b) {
+        return !a && !b;
+    }
+    return a->x1 == b->x1 && a->x2 == b->x2 && a->y1 == b->y1 && a->y2 == b->y2;
+}
+
+}
+
+window_surface::window_surface(const char* split_str)
 {
     split(split_str ? split_str : ".");
 }
 
-window_surface::~window_surface()
-{
-    delete m_canvas;
-}
+window_surface::~window_surface() = default;
 
 void window_surface::split(const char* split_str)
 {
+    std::lock_guard<std::mutex> lock(m_slots_mutex);
     m_part.parse(split_str);
     m_part.split();
-
     m_plots.clear();
-    plot_ref empty;
-    for (unsigned k = 0; k < m_part.get_slot_number(); k++)
-        m_plots.add(empty);
-}
-
-bool window_surface::resize(unsigned ww, unsigned hh, int w_pixels, int h_pixels)
-{
-    m_save_img.clear();
-
-    for (unsigned k = 0; k < plot_number(); k++)
-        m_plots[k].have_save_img = false;
-
-    if (likely(m_img.resize(w_pixels, h_pixels)))
-    {
-        delete m_canvas;
-        m_canvas = new(std::nothrow) canvas(m_img, w_pixels / ww, h_pixels / hh, colors::white());
-        return (m_canvas != NULL);
-    }
-    return false;
-}
-
-void window_surface::render_by_ref(plot::drawing_context& dc, plot_ref& ref, const agg::rect_i& r)
-{
-    m_canvas->clear_logical_area(r);
-    if (ref.plot_ptr) {
-        ref.plot_ptr->draw(dc, *m_canvas, r, &ref.inf);
-    }
-}
-
-void window_surface::render_plot_by_index(plot::drawing_context& dc, unsigned index)
-{
-    int canvas_width, canvas_height;
-    get_canvas_logical_size(canvas_width, canvas_height);
-    plot_ref& ref = m_plots[index];
-    agg::rect_i area = m_part.rect(index, canvas_width, canvas_height);
-    render_by_ref(dc, ref, area);
-}
-
-opt_rect<int>
-window_surface::render_drawing_queue(plot::drawing_context& dc, plot_ref& ref, const agg::rect_i& box)
-{
-    const agg::trans_affine m = affine_matrix(box);
-    opt_rect<double> r;
-    ref.plot_ptr->draw_queue(dc, *m_canvas, m, ref.inf, r);
-    opt_rect<int> ri;
-    if (r.is_defined())
-    {
-        const agg::rect_d& rx = r.rect();
-        ri.set(rx.x1, rx.y1, rx.x2, rx.y2);
-    }
-    return ri;
-}
-
-opt_rect<int>
-window_surface::render_drawing_queue(plot::drawing_context& dc, unsigned index)
-{
-    int canvas_width, canvas_height;
-    get_canvas_logical_size(canvas_width, canvas_height);
-    plot_ref& ref = m_plots[index];
-
-    if (unlikely(!ref.plot_ptr))
-        fatal_exception("call to plot_draw_queue for undefined plot");
-
-    agg::rect_i area = m_part.rect(index, canvas_width, canvas_height);
-    return render_drawing_queue(dc, ref, area);
+    m_plots.resize(m_part.get_slot_number());
+    ++m_attachment_generation;
 }
 
 int window_surface::attach(elem_plot* p, const char* slot_str)
 {
-    int index = m_part.get_slot_index(slot_str);
-    if (index >= 0)
-        m_plots[index].plot_ptr = p;
+    std::lock_guard<std::mutex> lock(m_slots_mutex);
+    const int index = m_part.get_slot_index(slot_str);
+    if (index >= 0 && m_plots[index].plot_ptr != p) {
+        auto& ref = m_plots[index];
+        ref = {};
+        ref.plot_ptr = p;
+        ref.id = m_next_slot_id++;
+        ++m_attachment_generation;
+    }
     return index;
 }
 
-bool window_surface::save_plot_image(unsigned index)
+agg::pod_bvector<elem_plot *> window_surface::linked_plots() const
 {
-    int ww, hh;
-    get_image_pixels_size(ww, hh);
-    if (unlikely(!m_save_img.ensure_size(ww, hh))) return false;
-
-    agg::rect_i r = m_part.rect(index, ww, hh);
-    image::copy_region(m_save_img, m_img, r);
-    m_plots[index].have_save_img = true;
-    return true;
+    std::lock_guard<std::mutex> lock(m_slots_mutex);
+    agg::pod_bvector<elem_plot *> plots;
+    for (const auto& ref : m_plots) {
+        if (ref.plot_ptr) {
+            plots.add(ref.plot_ptr);
+        }
+    }
+    return plots;
 }
 
-bool window_surface::restore_plot_image(unsigned index)
+bool window_surface::resize(unsigned width, unsigned height, int pixel_width, int pixel_height)
 {
-    if (unlikely(!m_plots[index].have_save_img))
-        fatal_exception("window_surface::restore_slot_image invalid restore image");
-
-    int ww, hh;
-    get_image_pixels_size(ww, hh);
-    agg::rect_i r = m_part.rect(index, ww, hh);
-    image::copy_region(m_img, m_save_img, r);
-    return true;
+    std::lock_guard<std::mutex> lock(m_slots_mutex);
+    m_canvas.reset();
+    m_img.clear();
+    m_width = m_height = 0;
+    for (auto& ref : m_plots) {
+        ref.rendered = {};
+        ref.fixed_area.reset();
+        ref.dirty = true;
+    }
+    if (!width || !height || pixel_width <= 0 || pixel_height <= 0 ||
+        !m_img.resize(pixel_width, pixel_height)) {
+        return false;
+    }
+    m_canvas.reset(new(std::nothrow) canvas(m_img, double(pixel_width) / width,
+                                          double(pixel_height) / height, colors::white()));
+    m_width = width;
+    m_height = height;
+    return bool(m_canvas);
 }
 
-agg::rect_i window_surface::get_plot_pixels_area(unsigned index) const
+agg::rect_i window_surface::slot_area(unsigned index) const
 {
-    int w_pixels, h_pixels;
-    get_image_pixels_size(w_pixels, h_pixels);
-    return m_part.rect(index, w_pixels, h_pixels);
+    return m_part.rect(index, m_width, m_height);
 }
 
-void window_surface::slot_refresh_request(unsigned index) {
-    bool request_success = m_window->send_request(graphics::window_request::update, index);
-    if (!request_success) {
+void window_surface::render_slot(plot::drawing_context& dc, plot_ref& ref, const agg::rect_i& area)
+{
+    m_canvas->clear_logical_area(area);
+    auto& p = *ref.plot_ptr;
+    const plot_view view{ref.view ? &*ref.view : nullptr,
+                         ref.fixed_area ? &*ref.fixed_area : nullptr, m_navigation_enabled};
+    p.draw(dc, *m_canvas, area, &ref.rendered, view);
+    if (ref.view && plot_layout::is_area_defined(ref.rendered.active_area)) {
+        ref.fixed_area = ref.rendered.active_area;
+    }
+    // The queue is protected by the same lock as the layers. Until the producer
+    // commits it, a full render needs both to reconstruct the displayed plot.
+    if (p.has_drawing_queue()) {
+        opt_rect<double> ignored;
+        p.draw_queue(dc, *m_canvas, affine_matrix(area), ref.rendered, ignored);
+    }
+    ref.queue_generation = p.queue_generation();
+    ref.dirty = false;
+}
+
+void window_surface::slot_refresh_request(unsigned index)
+{
+    if (!m_window->send_request(window_request::update, index)) {
         debug_log(1, "window_surface, update request failed");
     }
-    m_plots[index].pending_queue = true;
 }
 
-void window_surface::update_window_area() {
-    int w_pixels, h_pixels;
-    get_image_pixels_size(w_pixels, h_pixels);
-    const agg::rect_i r(0, 0, w_pixels, h_pixels);
-    m_window->update_region(m_img, r);
+void window_surface::update_window_area()
+{
+    if (m_canvas) {
+        m_window->update_region(m_img, {0, 0, int(m_img.width()), int(m_img.height())});
+    }
 }
 
-// Add an argument to indicate if only a render_drawing_queue
-// is needed.
 void window_surface::slot_refresh(unsigned index)
 {
-    if (m_canvas == nullptr) return;
-    elem_plot *plot_selected = get_plot(index);
-    plot_ref& ref = m_plots[index];
-    plot::drawing_context dc(*plot_selected);
-    bool redraw = get_plot(index)->need_redraw() ||
-                  ref.inf.layout_generation != get_plot(index)->layout_generation();
-    if (redraw) {
-        render_plot_by_index(dc, index);
-        render_drawing_queue(dc, index);
-        agg::rect_i area = get_plot_pixels_area(index);
-        m_window->update_region(m_img, area);
-    } else {
-        opt_rect<int> r = render_drawing_queue(dc, index);
-        agg::rect_i area = get_plot_pixels_area(index);
-        if (r.is_defined()) {
-            const int pad = 4;
-            const agg::rect_i& ri = r.rect();
-            agg::rect_i r_pad(ri.x1 - pad, ri.y1 - pad, ri.x2 + pad, ri.y2 + pad);
-            r_pad.clip(area);
-            m_window->update_region(m_img, m_canvas->hidpi_scaled_rect(r_pad));
+    agg::rect_i pixels;
+    {
+        std::lock_guard<std::mutex> lock(m_slots_mutex);
+        if (!m_canvas || index >= m_plots.size() || !m_plots[index].plot_ptr) {
+            return;
+        }
+        auto& ref = m_plots[index];
+        auto& p = *ref.plot_ptr;
+        plot::drawing_context dc(p);
+        auto area = slot_area(index);
+        if (ref.dirty || p.need_redraw() ||
+            (m_navigation_enabled && ref.rendered.layer_clear_generation != p.layer_clear_generation()) ||
+            ref.rendered.layout_generation != p.layout_generation()) {
+            render_slot(dc, ref, area);
+        } else {
+            if (ref.queue_generation == p.queue_generation()) {
+                return;
+            }
+            opt_rect<double> damage;
+            p.draw_queue(dc, *m_canvas, affine_matrix(area), ref.rendered, damage);
+            ref.queue_generation = p.queue_generation();
+            if (!damage.is_defined()) {
+                return;
+            }
+            const auto& r = damage.rect();
+            constexpr int pad = 4;
+            agg::rect_d padded(std::floor(r.x1) - pad, std::floor(r.y1) - pad,
+                               std::ceil(r.x2) + pad, std::ceil(r.y2) + pad);
+            if (!padded.clip({double(area.x1), double(area.y1), double(area.x2), double(area.y2)})) {
+                return;
+            }
+            area = {int(padded.x1), int(padded.y1), int(padded.x2), int(padded.y2)};
+        }
+        pixels = m_canvas->hidpi_scaled_rect(area);
+    }
+    m_window->update_region(m_img, pixels);
+}
+
+void window_surface::render()
+{
+    std::lock_guard<std::mutex> lock(m_slots_mutex);
+    if (!m_canvas) {
+        return;
+    }
+    m_canvas->clear(colors::white());
+    for (unsigned i = 0; i < m_plots.size(); ++i) {
+        auto& ref = m_plots[i];
+        if (ref.plot_ptr) {
+            plot::drawing_context dc(*ref.plot_ptr);
+            render_slot(dc, ref, slot_area(i));
         }
     }
 }
 
-void
-window_surface::render()
+void window_surface::enable_navigation(bool enabled)
 {
-    for (unsigned k = 0; k < m_plots.size(); k++) {
-        elem_plot *current_plot = get_plot(k);
-        if (current_plot) {
-            plot::drawing_context dc(*current_plot);
-            render_plot_by_index(dc, k);
-            if (m_plots[k].pending_queue) {
-                render_drawing_queue(dc, k);
+    std::lock_guard<std::mutex> lock(m_slots_mutex);
+    m_navigation_enabled = enabled;
+    for (auto& ref : m_plots) {
+        ref.dirty = true;
+        if (!enabled) {
+            ref.view.reset();
+            ref.fixed_area.reset();
+        }
+    }
+}
+
+std::optional<navigation_slot> window_surface::navigation_hit(double x, double y) const
+{
+    std::lock_guard<std::mutex> lock(m_slots_mutex);
+    for (const auto& ref : m_plots) {
+        const auto& area = ref.rendered.active_area;
+        if (ref.plot_ptr && plot_layout::is_area_defined(area) &&
+            rect_of_slot_matrix<double>(area).hit_test(x, y)) {
+            return navigation_slot{ref.id, ref.rendered, ref.view};
+        }
+    }
+    return std::nullopt;
+}
+
+bool window_surface::has_navigation_slot(uint64_t id) const
+{
+    std::lock_guard<std::mutex> lock(m_slots_mutex);
+    return std::any_of(m_plots.begin(), m_plots.end(), [id](const plot_ref& ref) {
+        return ref.plot_ptr && ref.id == id;
+    });
+}
+
+uint64_t window_surface::attachment_generation() const
+{
+    std::lock_guard<std::mutex> lock(m_slots_mutex);
+    return m_attachment_generation;
+}
+
+bool window_surface::set_navigation_view(uint64_t id, const std::optional<agg::rect_d>& view)
+{
+    std::lock_guard<std::mutex> lock(m_slots_mutex);
+    for (auto& ref : m_plots) {
+        if (ref.plot_ptr && ref.id == id && !same_view(ref.view, view)) {
+            if (!view) {
+                ref.fixed_area.reset();
+            } else if (!ref.fixed_area && plot_layout::is_area_defined(ref.rendered.active_area)) {
+                ref.fixed_area = ref.rendered.active_area;
+            }
+            ref.view = view;
+            ref.dirty = true;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool window_surface::redraw_navigation()
+{
+    std::vector<agg::rect_i> updates;
+    {
+        std::lock_guard<std::mutex> lock(m_slots_mutex);
+        if (!m_canvas) {
+            return false;
+        }
+        for (unsigned i = 0; i < m_plots.size(); ++i) {
+            auto& ref = m_plots[i];
+            if (ref.plot_ptr && ref.dirty) {
+                plot::drawing_context dc(*ref.plot_ptr);
+                const auto area = slot_area(i);
+                render_slot(dc, ref, area);
+                updates.push_back(m_canvas->hidpi_scaled_rect(area));
             }
         }
     }
-}
-
-void
-window_surface::save_slot_image(unsigned index)
-{
-    save_plot_image(index);
-}
-
-void
-window_surface::restore_slot_image(unsigned index)
-{
-    if (m_plots[index].have_save_img)
-    {
-        restore_plot_image(index);
+    for (const auto& pixels : updates) {
+        m_window->update_region(m_img, pixels);
     }
-    else
-    {
-        elem_plot *current_plot = get_plot(index);
-        if (current_plot) {
-            plot::drawing_context dc(*current_plot);
-            render_plot_by_index(dc, index);
-            save_plot_image(index);
-        }
-    }
+    return !updates.empty();
 }
 
-void window_surface::clear_pending_flags(int plot_index) {
-    m_plots[plot_index].pending_queue = false;
-}
-
-} /* namespace graphics */
+} // namespace graphics

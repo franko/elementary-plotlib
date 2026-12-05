@@ -2,7 +2,7 @@ sdl_dep = dependency('sdl2', method: 'config-tool')
 
 dl_library = cc.find_library('dl', required: false)
 
-libelem_sdl_src = ['window_sdl.cpp', 'sdl_elem_window_factory.cpp']
+libelem_sdl_src = ['window_sdl.cpp', 'window_sdl_navigation.cpp', 'sdl_elem_window_factory.cpp']
 
 libelem_win = static_library('elemwin', libelem_sdl_src + libelem_win_api_src,
     include_directories: libelem_include,

@@ -63,6 +63,7 @@ enum {
     WindowHwBuffer        = 2,
     WindowKeepAspectRatio = 4,
     WindowProcessAllKeys  = 8,
+    WindowNavigation      = 16,
 };
 
 enum Axis {

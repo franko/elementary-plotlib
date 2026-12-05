@@ -13,6 +13,7 @@ enum window_flag_e
     window_hw_buffer         = 2,
     window_keep_aspect_ratio = 4,
     window_process_all_keys  = 8,
+    window_navigation_flag   = 16,
 };
 
 enum {

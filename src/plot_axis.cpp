@@ -25,7 +25,8 @@ void add_tick(agg::path_storage& path, bool horizontal, double position,
 
 } // namespace
 
-axis_layout axis::prepare(const agg::trans_affine& m, double label_size) const
+axis_layout axis::prepare(const agg::trans_affine& m, double label_size,
+                          const units* view_units) const
 {
     axis_layout layout(dir);
     if (!active) {
@@ -43,7 +44,7 @@ axis_layout axis::prepare(const agg::trans_affine& m, double label_size) const
         category_map::iterator labels(categories);
         prepare_ticks(layout, marks, labels, m, label_size);
     } else {
-        units_iterator labels(u, format_tag, label_format());
+        units_iterator labels(view_units ? *view_units : u, format_tag, label_format());
         prepare_ticks(layout, marks, labels, m, label_size);
     }
     // Category labels can be supplied out of order.
@@ -149,7 +150,8 @@ void axis::prepare_factor_ticks(axis_layout& layout, agg::path_storage& marks,
     layout.m_mark_depth = -edge;
 }
 
-void axis_layout::fit_labels(double length, double start_gutter, double end_gutter)
+void axis_layout::fit_labels(double length, double start_gutter, double end_gutter,
+                             double depth)
 {
     const bool horizontal = m_direction == x_axis;
     const auto interval = [&](const label& item) {
@@ -161,7 +163,8 @@ void axis_layout::fit_labels(double length, double start_gutter, double end_gutt
     for (auto& row : m_rows) {
         row.erase(std::remove_if(row.begin(), row.end(), [&](const label& item) {
             const auto [start, end] = interval(item);
-            return start < -start_gutter || end > length + end_gutter;
+            const double ink_depth = -(horizontal ? item.bounds.y1 : item.bounds.x1);
+            return start < -start_gutter || end > length + end_gutter || ink_depth > depth;
         }), row.end());
 
         // Take the smallest regular stride that fits, starting from the

@@ -79,6 +79,7 @@ void LuaOpenLibrary(lua_State *L) {
     elem["xAxis"] = xAxis;
     elem["yAxis"] = yAxis;
     elem["WindowResize"] = WindowResize;
+    elem["WindowNavigation"] = WindowNavigation;
 
     auto elem_property = lua.create_table();
     elem_property["Fill"]    = property::Fill;

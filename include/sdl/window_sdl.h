@@ -9,7 +9,7 @@
 #include "strpp.h"
 #include "update_region_notify.h"
 #include "window_close_callback.h"
-#include "window_surface.h"
+#include "window_navigation.h"
 
 class window_sdl;
 
@@ -44,9 +44,17 @@ private:
     void unregister_window();
     void process_window_event(SDL_Event *event);
     void process_update_event();
+    void process_navigation_event(const SDL_Event& event);
+    void cancel_navigation();
+    void request_navigation_frame(bool immediate = false);
+    static int flush_navigation_frames();
+    void flush_navigation_frame();
+    void present();
+    void draw_navigation_toolbar();
+    void resize_window();
+    void destroy_textures();
 
     void setup_sdl_window(SDL_Window *window);
-    void setup_renderer(int w, int h);
     static int initialize_sdl();
     static window_sdl *select_on_window_id(Uint32 window_id);
     static void compact_window_register();
@@ -55,8 +63,18 @@ private:
     SDL_Window *m_window;
     SDL_Renderer *m_renderer;
     SDL_Texture *m_texture;
+    SDL_Texture *m_toolbar_texture = nullptr;
+    graphics::image m_toolbar_image;
     update_region_notify m_update_notify;
     graphics::window_surface& m_window_surface;
+    graphics::window_navigation m_navigation;
+    int m_width = 0, m_height = 0, m_pixel_width = 0, m_pixel_height = 0;
+    int m_toolbar_height = 0, m_toolbar_pixels = 0;
+    int m_focused_button = -1, m_pressed_button = -1;
+    std::optional<agg::point_d> m_pointer;
+    std::optional<std::chrono::steady_clock::time_point> m_navigation_frame;
+    std::chrono::steady_clock::time_point m_last_present;
+    bool m_defer_present = false;
 
     // We keep a global register of all the windows to dispatch events.
     // The mutex is used to protect access to the register.

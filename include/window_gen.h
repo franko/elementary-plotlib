@@ -60,7 +60,7 @@ public:
     }
 
     void start(unsigned width, unsigned height, unsigned flags) override {
-        if (!graphics::global_fonts_initialized) {
+        if (!graphics::fonts_initialized) {
             debug_log(1, "fonts not initialized, performing initialization");
             graphics::initialize_fonts();
         }

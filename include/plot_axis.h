@@ -24,7 +24,8 @@ public:
 
     explicit axis_layout(axis_e direction): m_direction(direction) {}
 
-    void fit_labels(double length, double start_gutter, double end_gutter);
+    void fit_labels(double length, double start_gutter, double end_gutter,
+                    double depth = std::numeric_limits<double>::infinity());
     void clear_labels() { m_rows.clear(); }
     margins measure(double length, double max_label_length,
                     double gutter_limit = std::numeric_limits<double>::infinity()) const;
@@ -125,7 +126,8 @@ public:
         }
     }
 
-    axis_layout prepare(const agg::trans_affine& m, double label_size) const;
+    axis_layout prepare(const agg::trans_affine& m, double label_size,
+                        const units* view_units = nullptr) const;
 
 private:
     void prepare_ticks(axis_layout& layout, agg::path_storage& marks,

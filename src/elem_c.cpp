@@ -32,7 +32,6 @@ static agg::trans_affine AffineToTransform(const elem_affine& m) {
 static void plot_update_windows_and_commit(elem_plot *plot) {
     plot->update_windows();
     elem_plot_commit_pending_draw(plot);
-    plot->clear_windows_pending_flags();
 }
 
 elem_object *elem_object_copy(const elem_object *obj) {

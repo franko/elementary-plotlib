@@ -21,8 +21,7 @@ class text_label
 {
     enum { scale_x = 100 };
 
-    typedef agg::font_engine_freetype_int32 font_engine_type;
-    typedef agg::font_cache_manager<font_engine_type> font_manager_type;
+    typedef agg::font_engine_freetype_int32::path_adaptor_type path_adaptor_type;
 
     str m_text_buf;
 
@@ -34,20 +33,18 @@ class text_label
     double m_x, m_y;
     double m_advance_x, m_advance_y;
 
-    font_engine_type& m_font_eng;
-    font_manager_type& m_font_man;
-
     const agg::trans_affine* m_model_mtx;
     agg::trans_affine m_text_mtx;
-    agg::conv_curve<font_manager_type::path_adaptor_type> m_text_curve;
-    agg::conv_transform<agg::conv_curve<font_manager_type::path_adaptor_type> > m_text_trans;
+    path_adaptor_type m_path;
+    agg::conv_curve<path_adaptor_type> m_text_curve;
+    agg::conv_transform<agg::conv_curve<path_adaptor_type>> m_text_trans;
+    bool m_glyph_ready = false;
 
 public:
     text_label(const char* text, double size):
         m_text_buf(text), m_font_height(size), m_font_width(size),
-        m_font_eng(graphics::font_engine()), m_font_man(graphics::font_manager()),
         m_model_mtx(&identity_matrix),
-        m_text_curve(m_font_man.path_adaptor()), m_text_trans(m_text_curve, m_text_mtx)
+        m_text_curve(m_path), m_text_trans(m_text_curve, m_text_mtx)
     {
         update_font_size();
         m_width = get_text_width();
@@ -78,12 +75,13 @@ public:
             return false;
 
         char c = m_text_buf[m_pos];
-        const agg::glyph_cache *glyph = m_font_man.glyph(c);
-        m_font_man.add_kerning(&m_x, &m_y);
-        m_font_man.init_embedded_adaptors(glyph, 0, 0);
+        auto& font = graphics::font_manager();
+        const agg::glyph_cache *glyph = font.glyph(c);
+        font.add_kerning(&m_x, &m_y);
 
-        if(glyph->data_type == agg::glyph_data_outline)
+        if(glyph && glyph->data_type == agg::glyph_data_outline)
         {
+            m_path.init(glyph->data, glyph->data_size, 0, 0, 1.0);
             agg::trans_affine& m = m_text_mtx;
 
             m.tx = m_x / scale_x;
@@ -119,17 +117,20 @@ public:
         trans_affine_compose (m_text_mtx, scale_mtx);
 
         update_font_size();
-        load_glyph();
+        m_glyph_ready = load_glyph();
     }
 
     unsigned vertex(double* x, double* y)
     {
+        if (!m_glyph_ready) {
+            return agg::path_cmd_stop;
+        }
         unsigned cmd = m_text_trans.vertex(x, y);
         if (agg::is_stop(cmd))
         {
             m_pos++;
-            if (load_glyph())
-            {
+            m_glyph_ready = load_glyph();
+            if (m_glyph_ready) {
                 return vertex(x, y);
             }
             return agg::path_cmd_stop;
@@ -151,13 +152,14 @@ public:
         double x = 0, y = 0;
 
         const char* text = m_text_buf.cstr();
+        auto& font = graphics::font_manager();
         for (const char* p = text; p < text + text_length; p++)
         {
-            const agg::glyph_cache* glyph = m_font_man.glyph(*p);
+            const agg::glyph_cache* glyph = font.glyph(*p);
 
             if (glyph)
             {
-                m_font_man.add_kerning(&x, &y);
+                font.add_kerning(&x, &y);
                 x += glyph->advance_x;
             }
         }
@@ -168,7 +170,8 @@ public:
 private:
     void update_font_size()
     {
-        m_font_eng.height(m_font_height);
-        m_font_eng.width(m_font_width * scale_x);
+        auto& font = graphics::font_engine();
+        font.height(m_font_height);
+        font.width(m_font_width * scale_x);
     }
 };

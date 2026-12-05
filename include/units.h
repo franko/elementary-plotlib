@@ -53,6 +53,7 @@ public:
     }
 
     void set(double min, double max, double spacefact = 4.0);
+    bool try_set(double min, double max, double spacefact = 4.0);
 
     int begin() const {
         return m_inf;

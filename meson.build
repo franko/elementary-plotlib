@@ -31,6 +31,7 @@ subdir('src')
 subdir('window')
 
 subdir('sdl')
+subdir('samples')
 
 pkg = import('pkgconfig')
 
