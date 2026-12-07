@@ -20,6 +20,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <new>
 #include <mutex>
 
@@ -113,7 +114,7 @@ struct plot_render_info {
     agg::rect_d visible_bounds{};
     bool interactive_clip = false;
     unsigned layout_generation = 0;
-    unsigned layer_clear_generation = 0;
+    uint64_t content_generation = 0;
 };
 
 struct plot_view {
@@ -189,8 +190,8 @@ public:
             m_auto_limits(source.m_auto_limits), m_bbox_updated(source.m_bbox_updated),
             m_enlarged_layer(source.m_enlarged_layer), m_layout_dirty(source.m_layout_dirty),
             m_layout_generation(source.m_layout_generation),
-            m_layer_clear_generation(source.m_layer_clear_generation),
-            m_queue_generation(source.m_queue_generation),
+            m_content_generation(source.m_content_generation),
+            m_draw_end(source.m_draw_end),
             m_drawing_mutex() {
         for (unsigned k = 0; k < plot_legend_location_count; k++) {
             const legend *source_legend = source.m_legend[k].get();
@@ -209,8 +210,8 @@ public:
             m_auto_limits(source.m_auto_limits), m_bbox_updated(source.m_bbox_updated),
             m_enlarged_layer(source.m_enlarged_layer), m_layout_dirty(source.m_layout_dirty),
             m_layout_generation(source.m_layout_generation),
-            m_layer_clear_generation(source.m_layer_clear_generation),
-            m_queue_generation(source.m_queue_generation),
+            m_content_generation(source.m_content_generation),
+            m_draw_end(source.m_draw_end),
             m_drawing_mutex() {
         m_drawing_queue = std::move(source.m_drawing_queue);
         m_layers.swap(source.m_layers);
@@ -319,7 +320,16 @@ public:
     bool pop_layer();
     void clear_current_layer();
     bool has_drawing_queue() const { return m_drawing_queue.size() != 0; }
-    unsigned queue_generation() const { return m_queue_generation; }
+
+    struct draw_range {
+        uint64_t begin, end;
+    };
+
+    // Positions survive a commit: it moves the queue into the layers without
+    // changing the painter order. Read under the drawing lock.
+    draw_range pending_draws() const {
+        return {m_draw_end - m_drawing_queue.size(), m_draw_end};
+    }
 
     /* drawing queue related methods */
     void push_drawing_queue();
@@ -340,7 +350,7 @@ public:
     unsigned layout_generation() const {
         return m_layout_generation;
     }
-    unsigned layer_clear_generation() const { return m_layer_clear_generation; }
+    uint64_t content_generation() const { return m_content_generation; }
     void commit_pending_draw();
 
     void pad_mode(bool req)
@@ -504,8 +514,8 @@ private:
     bool m_enlarged_layer;
     bool m_layout_dirty;
     unsigned m_layout_generation = 0;
-    unsigned m_layer_clear_generation = 0;
-    unsigned m_queue_generation = 0;
+    uint64_t m_content_generation = 0; // Invalidates pixels after removal.
+    uint64_t m_draw_end = 0;
     std::mutex m_drawing_mutex;
 };
 

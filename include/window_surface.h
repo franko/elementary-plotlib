@@ -47,7 +47,7 @@ private:
         plot_render_info rendered;
         std::optional<agg::rect_d> view;
         std::optional<agg::trans_affine> fixed_area;
-        unsigned queue_generation = 0;
+        uint64_t painted_end = 0;
         bool dirty = true;
     };
 

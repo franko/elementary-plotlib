@@ -113,7 +113,7 @@ void plot::add(std::unique_ptr<sg_drawable> elem)
     }
     const bool enlarge = m_auto_limits && !fit_inside(*elem);
     m_drawing_queue.add(std::move(elem));
-    ++m_queue_generation;
+    ++m_draw_end;
     if (enlarge) {
         m_bbox_updated = false;
         invalidate_layout();
@@ -128,8 +128,11 @@ void plot::push_drawing_queue()
 
 void plot::clear_drawing_queue()
 {
+    if (m_auto_limits && has_drawing_queue()) {
+        m_bbox_updated = false;
+    }
     m_drawing_queue.clear();
-    ++m_queue_generation;
+    ++m_content_generation;
 }
 
 namespace {
@@ -180,7 +183,7 @@ plot_render_info plot::draw_virtual_canvas(canvas_type& canvas, const agg::trans
     info.active_area = layout.plot_active_area;
     info.interactive_clip = view.clip || override_view;
     info.layout_generation = m_layout_generation;
-    info.layer_clear_generation = m_layer_clear_generation;
+    info.content_generation = m_content_generation;
     const auto& active_area = info.active_area;
     if (plot_layout::is_area_defined(active_area)) {
         info.data_to_screen = data;
@@ -611,7 +614,6 @@ void plot::clear_current_layer()
     item_list* current = current_layer();
     clear_drawing_queue();
     current->clear();
-    ++m_layer_clear_generation;
     m_changes_pending = m_changes_accu;
     m_changes_accu.clear();
 

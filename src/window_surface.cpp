@@ -89,6 +89,8 @@ agg::rect_i window_surface::slot_area(unsigned index) const
 
 void window_surface::render_slot(plot::drawing_context& dc, plot_ref& ref, const agg::rect_i& area)
 {
+    ref.dirty = true;
+    m_canvas->reset_clipping();
     m_canvas->clear_logical_area(area);
     auto& p = *ref.plot_ptr;
     const plot_view view{ref.view ? &*ref.view : nullptr,
@@ -103,7 +105,7 @@ void window_surface::render_slot(plot::drawing_context& dc, plot_ref& ref, const
         opt_rect<double> ignored;
         p.draw_queue(dc, *m_canvas, affine_matrix(area), ref.rendered, ignored);
     }
-    ref.queue_generation = p.queue_generation();
+    ref.painted_end = p.pending_draws().end;
     ref.dirty = false;
 }
 
@@ -133,17 +135,27 @@ void window_surface::slot_refresh(unsigned index)
         auto& p = *ref.plot_ptr;
         plot::drawing_context dc(p);
         auto area = slot_area(index);
+        const auto pending = p.pending_draws();
+        // Only a queue starting at the painted cursor can be added whole.
+        // A cursor inside the queue would replay pixels; one before it missed
+        // drawables that have already been committed to the layers.
+        const bool needs_draw = ref.painted_end != pending.end;
         if (ref.dirty || p.need_redraw() ||
-            (m_navigation_enabled && ref.rendered.layer_clear_generation != p.layer_clear_generation()) ||
-            ref.rendered.layout_generation != p.layout_generation()) {
+            ref.rendered.content_generation != p.content_generation() ||
+            ref.rendered.layout_generation != p.layout_generation() ||
+            (needs_draw && ref.painted_end != pending.begin)) {
             render_slot(dc, ref, area);
         } else {
-            if (ref.queue_generation == p.queue_generation()) {
+            if (!needs_draw) {
                 return;
             }
             opt_rect<double> damage;
+            // A failed paint can leave partial pixels. Retry with a full redraw.
+            ref.dirty = true;
+            m_canvas->reset_clipping();
             p.draw_queue(dc, *m_canvas, affine_matrix(area), ref.rendered, damage);
-            ref.queue_generation = p.queue_generation();
+            ref.painted_end = pending.end;
+            ref.dirty = false;
             if (!damage.is_defined()) {
                 return;
             }
@@ -166,6 +178,9 @@ void window_surface::render()
     std::lock_guard<std::mutex> lock(m_slots_mutex);
     if (!m_canvas) {
         return;
+    }
+    for (auto& ref : m_plots) {
+        ref.dirty = true;
     }
     m_canvas->clear(colors::white());
     for (unsigned i = 0; i < m_plots.size(); ++i) {

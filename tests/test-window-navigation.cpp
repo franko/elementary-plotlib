@@ -4,6 +4,7 @@
 #include "rendering_buffer_utils.h"
 #include "window_navigation.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <stdexcept>
@@ -28,8 +29,10 @@ bool near(double actual, double expected)
 
 struct recording_window : graphics::display_window {
     std::vector<agg::rect_i> updated;
+    const graphics::image* image = nullptr;
     bool send_request(graphics::window_request, int) override { return false; }
-    void update_region(const graphics::image&, const agg::rect_i& r) override {
+    void update_region(const graphics::image& source, const agg::rect_i& r) override {
+        image = &source;
         updated.push_back(r);
     }
 };
@@ -47,6 +50,114 @@ void commit(elem_plot& plot)
 {
     graphics::plot::drawing_context lock(plot);
     plot.commit_pending_draw();
+}
+
+void add_square(elem_plot& plot, double x, double y)
+{
+    constexpr double radius = 0.08;
+    auto square = std::make_unique<elem_path>();
+    square->move_to(x - radius, y - radius);
+    square->line_to(x + radius, y - radius);
+    square->line_to(x + radius, y + radius);
+    square->line_to(x - radius, y + radius);
+    square->close_polygon();
+    graphics::plot::drawing_context lock(plot);
+    plot.add(square.release(), colors::zero(), 0, agg::rgba8(0, 0, 0, 128),
+             graphics::property::fill);
+}
+
+void check_queue_progress()
+{
+    elem_plot plot(0);
+    plot.set_limits({0, 0, 1, 1});
+    recording_window window;
+    graphics::window_surface surface("h..");
+    graphics::window_navigation navigation(surface);
+    surface.attach_window(&window);
+    surface.attach(&plot, "1");
+    surface.attach(&plot, "2");
+    navigation.enable(true);
+    require(surface.resize(640, 240, 640, 240), "could not create queue test buffer");
+    surface.render();
+    surface.update_window_area();
+
+    const auto pixel = [&](int slot_center, double x, double y) {
+        const auto slot = surface.navigation_hit(slot_center, 120);
+        require(slot && window.image, "missing rendered slot or image");
+        slot->rendered.data_to_screen.transform(&x, &y);
+        return window.image->row_ptr(int(y))[int(x) * graphics::image::pixel_size];
+    };
+    const auto check_against_full_render = [&] {
+        const auto* image = window.image;
+        const auto* first = image->buf();
+        const auto bytes = image->height() * image->stride_abs();
+        const std::vector<unsigned char> previous(first, first + bytes);
+        surface.render();
+        require(std::equal(previous.begin(), previous.end(), image->buf()),
+                "slot refresh differed from a clean full render");
+    };
+
+    add_square(plot, 0.5, 0.5);
+    auto updates = window.updated.size();
+    navigation.execute(navigation_command::box_zoom);
+    require(navigation.press(34, 26), "box zoom did not start in the first slot");
+    navigation.motion(286, 214);
+    require(navigation.box() && !navigation.redraw() && window.updated.size() == updates &&
+            pixel(160, 0.5, 0.5) == 255, "dragging the box painted pending geometry");
+    navigation.release(286, 214);
+    require(!navigation.box() && navigation.redraw() && window.updated.size() == updates + 1,
+            "releasing the box did not rebuild exactly one slot");
+    const auto first = pixel(160, 0.5, 0.5);
+    require(first < 255 && pixel(480, 0.5, 0.5) == 255,
+            "navigation did not isolate painting to the zoomed slot");
+    updates = window.updated.size();
+    surface.slot_refresh(0);
+    require(window.updated.size() == updates, "unchanged queue triggered an upload");
+
+    add_square(plot, 0.25, 0.25);
+    surface.slot_refresh(0);
+    require(pixel(160, 0.5, 0.5) == first && pixel(160, 0.25, 0.25) < 255 &&
+            pixel(480, 0.25, 0.25) == 255, "appending replayed pixels or changed another slot");
+    surface.slot_refresh(1);
+    require(pixel(480, 0.5, 0.5) < 255 && pixel(480, 0.25, 0.25) < 255,
+            "the second slot did not paint its own pending queue");
+    check_against_full_render();
+
+    commit(plot);
+    updates = window.updated.size();
+    surface.slot_refresh(0);
+    surface.slot_refresh(1);
+    require(window.updated.size() == updates, "committing painted content triggered an upload");
+
+    add_square(plot, 0.75, 0.75);
+    surface.slot_refresh(0);
+    require(window.updated.size() == updates + 1 &&
+            window.updated.back().x2 - window.updated.back().x1 < 320 &&
+            pixel(160, 0.75, 0.75) < 255, "a new batch did not use incremental painting");
+    commit(plot);
+    surface.slot_refresh(1);
+    require(pixel(480, 0.75, 0.75) < 255, "the second slot missed a committed batch");
+    check_against_full_render();
+
+    add_square(plot, 0.75, 0.25);
+    navigation.wheel(160, 120, 1);
+    require(navigation.redraw() && pixel(160, 0.75, 0.25) < 255,
+            "navigation did not paint the square to be discarded");
+    const auto view_before_discard = surface.navigation_hit(160, 120)->view;
+    require(view_before_discard.has_value(), "navigation did not leave a zoomed view");
+    {
+        graphics::plot::drawing_context lock(plot);
+        plot.clear_drawing_queue();
+    }
+    surface.slot_refresh(0);
+    const auto view_after_discard = surface.navigation_hit(160, 120)->view;
+    require(pixel(160, 0.75, 0.25) == 255 && view_after_discard &&
+            near(view_after_discard->x1, view_before_discard->x1) &&
+            near(view_after_discard->y1, view_before_discard->y1) &&
+            near(view_after_discard->x2, view_before_discard->x2) &&
+            near(view_after_discard->y2, view_before_discard->y2),
+            "discarding the queue left stale pixels or reset the view");
+    check_against_full_render();
 }
 
 std::string export_plot(elem_plot& plot)
@@ -265,4 +376,5 @@ int main()
             "unsafe ranges were accepted for rendering");
     check_deep_zoom();
     check_partial_region_copy();
+    check_queue_progress();
 }
