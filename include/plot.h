@@ -161,14 +161,10 @@ public:
 
     class drawing_context {
     public:
-        drawing_context(plot& p): m_plot(p) {
-            m_plot.m_drawing_mutex.lock();
-        }
-        ~drawing_context() {
-            m_plot.m_drawing_mutex.unlock();
+        explicit drawing_context(const plot& p): m_lock(p.m_drawing_mutex) {
         }
     private:
-        plot& m_plot;
+        std::lock_guard<std::mutex> m_lock;
     };
 
     plot(unsigned flags) :
@@ -181,25 +177,7 @@ public:
     };
 
 
-    plot(const plot& source) :
-            m_trans(source.m_trans), m_drawing_queue(source.m_drawing_queue), m_clip_flag(source.m_clip_flag),
-            m_need_redraw(source.m_need_redraw), m_rect(source.m_rect),
-            m_changes_accu(source.m_changes_accu), m_changes_pending(source.m_changes_pending),
-            m_layers(source.m_layers),
-            m_title(source.m_title), m_x_axis(source.m_x_axis), m_y_axis(source.m_y_axis),
-            m_auto_limits(source.m_auto_limits), m_bbox_updated(source.m_bbox_updated),
-            m_enlarged_layer(source.m_enlarged_layer), m_layout_dirty(source.m_layout_dirty),
-            m_layout_generation(source.m_layout_generation),
-            m_content_generation(source.m_content_generation),
-            m_draw_end(source.m_draw_end),
-            m_drawing_mutex() {
-        for (unsigned k = 0; k < plot_legend_location_count; k++) {
-            const legend *source_legend = source.m_legend[k].get();
-            if (source_legend) {
-                m_legend[k] = std::make_unique<legend>(*source_legend);
-            }
-        }
-    }
+    plot(const plot& source);
 
     plot(plot&& source) :
             m_trans(source.m_trans), m_clip_flag(source.m_clip_flag),
@@ -427,6 +405,8 @@ public:
     static bool valid_view(const agg::rect_d& view);
 
 private:
+    plot(const plot& source, const drawing_context&);
+
     plot_render_info draw_virtual_canvas(canvas_type& canvas, const agg::trans_affine& slot,
                                          const plot_view& view);
 
@@ -516,7 +496,7 @@ private:
     unsigned m_layout_generation = 0;
     uint64_t m_content_generation = 0; // Invalidates pixels after removal.
     uint64_t m_draw_end = 0;
-    std::mutex m_drawing_mutex;
+    mutable std::mutex m_drawing_mutex;
 };
 
 template <class Canvas>

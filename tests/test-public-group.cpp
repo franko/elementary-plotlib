@@ -2,8 +2,11 @@
 #include "elem/elem_c.h"
 #include "canvas_path.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <future>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -82,6 +85,79 @@ std::string to_svg(elem_plot* plot) {
     const std::string name = temporary_name();
     require(elem_plot_write_svg(plot, name.c_str(), 320, 240), "cannot write a temporary SVG");
     return read_and_remove(name);
+}
+
+// Pause inside a drawable so the renderer holds the source's drawing lock.
+struct pausing_path : elem_path {
+    std::promise<void>& entered;
+    std::future<void> resume;
+
+    pausing_path(std::promise<void>& entered, std::future<void> resume)
+        : elem_path({{1, 2}, {3, 4}}), entered(entered), resume(std::move(resume)) {}
+
+    void apply_transform(const agg::trans_affine& transform, double scale) override {
+        entered.set_value();
+        resume.get();
+        elem_path::apply_transform(transform, scale);
+    }
+
+    elem_object* copy() const override {
+        return new elem_path{{1, 2}, {3, 4}};
+    }
+};
+
+struct pausing_object : Object {
+    pausing_object(std::promise<void>& entered, std::future<void> resume)
+        : Object(new pausing_path(entered, std::move(resume))) {}
+};
+
+void copy_while_rendering(bool assign) {
+    using namespace std::chrono_literals;
+
+    std::promise<void> drawing_started, allow_drawing, copying_started;
+    auto drawing_entered = drawing_started.get_future();
+    auto copying_entered = copying_started.get_future();
+    Plot source(Plot::Options{0});
+    source.SetLimits(0, 0, 6, 8);
+    source.AddStroke(pausing_object(drawing_started, allow_drawing.get_future()), color::Red, 1);
+    Group entry;
+    entry.Add(Text("snapshot legend", 12), color::None, 0, color::Black);
+    Legend legend;
+    legend.Add(std::move(entry));
+    source.SetLegend(std::move(legend), LegendLocation::InsideTopLeft);
+
+    auto rendering = std::async(std::launch::async, [&] { return to_svg(source); });
+    const auto entered = drawing_entered.wait_for(5s);
+    if (entered != std::future_status::ready) {
+        allow_drawing.set_value();
+        rendering.get();
+        throw std::runtime_error("render did not enter the test drawable");
+    }
+
+    Plot assigned;
+    auto copying = std::async(std::launch::async, [&]() -> std::unique_ptr<Plot> {
+        const Plot& original = source;
+        copying_started.set_value();
+        if (assign) {
+            assigned = original;
+            return nullptr;
+        }
+        return std::make_unique<Plot>(original);
+    });
+    copying_entered.wait();
+    const auto while_drawing = copying.wait_for(100ms);
+    allow_drawing.set_value();
+    const auto expected = rendering.get();
+    auto constructed = copying.get();
+    require(while_drawing == std::future_status::timeout, "Plot copy did not wait for drawing");
+    require(expected.find("snapshot legend") != std::string::npos,
+            "source render did not include the legend");
+
+    source.ClearLayer();
+    source.ClearLegend(LegendLocation::InsideTopLeft);
+    source.SetLimits(0, 0, 1, 1);
+    require(to_svg(assign ? assigned : *constructed) == expected,
+            "Plot copy did not preserve geometry, limits, and legend independently");
 }
 
 // The first drawn path element, to compare one drawing inside larger outputs.
@@ -425,6 +501,8 @@ int main() {
         screen_bounds();
         legend_api();
         ownership();
+        copy_while_rendering(false);
+        copy_while_rendering(true);
     } catch (const std::exception& error) {
         std::fprintf(stderr, "public group regression: %s\n", error.what());
         return 1;

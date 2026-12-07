@@ -99,6 +99,30 @@ void draw_title(virtual_canvas& canvas, text* title)
 
 } // namespace
 
+// The guard must be held before any member initializer reads the source.
+plot::plot(const plot& source) : plot(source, drawing_context(source))
+{
+}
+
+plot::plot(const plot& source, const drawing_context&) :
+    m_trans(source.m_trans), m_drawing_queue(source.m_drawing_queue), m_clip_flag(source.m_clip_flag),
+    m_need_redraw(source.m_need_redraw), m_rect(source.m_rect),
+    m_changes_accu(source.m_changes_accu), m_changes_pending(source.m_changes_pending),
+    m_layers(source.m_layers),
+    m_title(source.m_title), m_x_axis(source.m_x_axis), m_y_axis(source.m_y_axis),
+    m_auto_limits(source.m_auto_limits), m_bbox_updated(source.m_bbox_updated),
+    m_enlarged_layer(source.m_enlarged_layer), m_layout_dirty(source.m_layout_dirty),
+    m_layout_generation(source.m_layout_generation),
+    m_content_generation(source.m_content_generation),
+    m_draw_end(source.m_draw_end)
+{
+    for (unsigned k = 0; k < plot_legend_location_count; k++) {
+        if (const auto* source_legend = source.m_legend[k].get()) {
+            m_legend[k] = std::make_unique<legend>(*source_legend);
+        }
+    }
+}
+
 void plot::commit_pending_draw()
 {
     push_drawing_queue();

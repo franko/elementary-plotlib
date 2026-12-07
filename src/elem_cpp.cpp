@@ -287,12 +287,8 @@ Plot& Plot::operator=(Plot&& other) {
 
 Plot& Plot::operator=(const Plot& other) {
     if (this != &other) {
-        auto replacement = new elem_plot{*other.plot_impl_};
-        if (plot_impl_) {
-            plot_impl_->release();
-        }
-        plot_impl_ = replacement;
-        plot_impl_->clear_windows_links();
+        Plot replacement(other);
+        std::swap(plot_impl_, replacement.plot_impl_);
     }
     return *this;
 }
