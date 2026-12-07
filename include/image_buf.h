@@ -1,8 +1,9 @@
 #pragma once
 
+#include <cstddef>
+#include <limits>
+#include <memory>
 #include <new>
-
-#include "defs.h"
 
 #include "agg_rendering_buffer.h"
 #include "rendering_buffer_utils.h"
@@ -10,18 +11,18 @@
 template <unsigned PixelSize, bool FlipY>
 struct image_gen : agg::rendering_buffer
 {
+    static_assert(PixelSize > 0, "pixels must occupy at least one byte");
+
     enum { pixel_size = PixelSize };
 
-    image_gen() { }
+    image_gen() = default;
     image_gen(unsigned w, unsigned h)
     {
-        init(w, h);
+        resize(w, h);
     }
 
-    ~image_gen()
-    {
-        dispose();
-    }
+    image_gen(const image_gen&) = delete;
+    image_gen& operator=(const image_gen&) = delete;
 
     bool defined() const
     {
@@ -30,14 +31,32 @@ struct image_gen : agg::rendering_buffer
 
     bool resize(unsigned w, unsigned h)
     {
-        dispose();
-        return init(w, h);
+        // AGG uses int for both the stride and the offset to each row.
+        constexpr unsigned max_offset = std::numeric_limits<int>::max();
+        if (w == 0 || h == 0 || w > max_offset / PixelSize) {
+            return false;
+        }
+        const unsigned row_bytes = w * PixelSize;
+        if (h - 1 > max_offset / row_bytes) {
+            return false;
+        }
+
+        std::unique_ptr<agg::int8u[]> replacement(
+            new(std::nothrow) agg::int8u[std::size_t(row_bytes) * h]);
+        if (!replacement) {
+            return false;
+        }
+
+        const int stride = static_cast<int>(row_bytes);
+        m_pixels.swap(replacement);
+        attach(m_pixels.get(), w, h, FlipY ? -stride : stride);
+        return true;
     }
 
     void clear()
     {
-        dispose();
-        attach(NULL, 0, 0, 0);
+        attach(nullptr, 0, 0, 0);
+        m_pixels.reset();
     }
 
     bool ensure_size(unsigned w, unsigned h)
@@ -66,20 +85,5 @@ struct image_gen : agg::rendering_buffer
     }
 
 private:
-    bool init(unsigned w, unsigned h)
-    {
-        agg::int8u* data = new(std::nothrow) agg::int8u[w * h * PixelSize];
-        if (likely(data))
-        {
-            int stride = (FlipY ? - w * PixelSize : w * PixelSize);
-            attach(data, w, h, stride);
-        }
-        return (data != 0);
-    }
-
-    void dispose()
-    {
-        agg::int8u* data = buf();
-        delete[] data;
-    }
+    std::unique_ptr<agg::int8u[]> m_pixels;
 };
