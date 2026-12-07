@@ -60,7 +60,7 @@ void rendering_buffer_put_region (RenBufDst& dst, RenBufSrc& src, agg::rect_base
     for (int y = 0; y < h; y++)
     {
         unsigned char *drow = dst.row_ptr(r.y1 + y);
-        unsigned char *srow = src.row_ptr(y);
+        const unsigned char *srow = src.row_ptr(y);
         drow += r.x1 * pixel_width;
         memcpy (drow, srow, pixel_width * w);
     }

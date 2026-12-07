@@ -420,7 +420,9 @@ void window_sdl::update_region(const graphics::image& src_img, const agg::rect_i
         return;
     }
     rendering_buffer dst(pixels, r.x2 - r.x1, r.y2 - r.y1, -pitch);
-    dst.copy_from(src_view);
+    // The SDL pitch can span the whole texture row, beyond this locked region.
+    agg::rect_i region(0, 0, rect.w, rect.h);
+    rendering_buffer_put_region(dst, src_view, region, graphics::image::pixel_size);
     SDL_UnlockTexture(m_texture);
     if (!m_defer_present) {
         present();

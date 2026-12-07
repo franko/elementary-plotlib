@@ -1,12 +1,14 @@
 #include "canvas_path.h"
 #include "canvas_svg.h"
 #include "colors.h"
+#include "rendering_buffer_utils.h"
 #include "window_navigation.h"
 
 #include <cmath>
 #include <cstdio>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -92,6 +94,42 @@ void check_deep_zoom()
     }
     require(line_visible && image.row_ptr(0)[0] == 255,
             "deep zoom did not clip the outline before rasterizing it");
+}
+
+void check_partial_region_copy()
+{
+    constexpr int width = 8, height = 4;
+    const int pixel_size = graphics::image::pixel_size;
+    graphics::image source(width, height);
+    for (int y = 0; y < height; ++y) {
+        auto* row = source.row_ptr(y);
+        for (int x = 0; x < width * pixel_size; ++x) {
+            row[x] = static_cast<unsigned char>(y * width * pixel_size + x);
+        }
+    }
+
+    const agg::rect_i source_region(4, 1, 8, 3);
+    rendering_buffer_ro source_view;
+    rendering_buffer_get_const_view(source_view, source, source_region, pixel_size);
+
+    const int region_width = source_region.x2 - source_region.x1;
+    const int region_height = source_region.y2 - source_region.y1;
+    const int pitch = width * pixel_size;
+    std::vector<unsigned char> target(pitch * region_height, 0xA5);
+    rendering_buffer target_view(target.data(), region_width, region_height, -pitch);
+    agg::rect_i target_region(0, 0, region_width, region_height);
+    rendering_buffer_put_region(target_view, source_view, target_region, pixel_size);
+
+    for (int y = 0; y < region_height; ++y) {
+        const auto* expected = source_view.row_ptr(y);
+        const auto* actual = target_view.row_ptr(y);
+        for (int x = 0; x < region_width * pixel_size; ++x) {
+            require(actual[x] == expected[x], "partial texture copy changed pixel data");
+        }
+        for (int x = region_width * pixel_size; x < pitch; ++x) {
+            require(actual[x] == 0xA5, "partial texture copy overwrote row padding");
+        }
+    }
 }
 
 } // namespace
@@ -226,4 +264,5 @@ int main()
             !graphics::plot::valid_view({0, 0, INFINITY, 1}),
             "unsafe ranges were accepted for rendering");
     check_deep_zoom();
+    check_partial_region_copy();
 }
