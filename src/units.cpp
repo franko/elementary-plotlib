@@ -20,6 +20,7 @@
 
 #include <stdio.h>
 #include <math.h>
+#include <cstdint>
 #include <limits>
 
 #include "utils.h"
@@ -64,28 +65,38 @@ bool units::try_set(double yinf, double ysup, double spacefact)
 
 void units::mark_label (char *lab, unsigned size, int mark) const
 {
-    bool minus = (m_inf < 0);
-    int asup = (minus ? -m_inf : m_sup);
-    char fmt[32];
-
-    if (size < 16)
+    if (size == 0)
         return;
 
-    if (nb_decimals == 0)
-    {
-        snprintf (lab, size, "%.0f", mark * dmajor);
-        lab[size-1] = '\0';
+    constexpr int max_fixed_decimals = 9;
+    const double value = mark_value(mark);
+    if (nb_decimals > max_fixed_decimals) {
+        if (mark == 0) {
+            snprintf(lab, size, "0");
+            return;
+        }
+
+        // A tick is an integer coefficient times a power of ten. Use its
+        // significant digits so adjacent ticks differ without trailing zeros.
+        auto coefficient = std::int64_t(mark) * m_major;
+        while (coefficient % 10 == 0) {
+            coefficient /= 10;
+        }
+        int decimals = 0;
+        for (; coefficient <= -10 || coefficient >= 10; coefficient /= 10) {
+            ++decimals;
+        }
+        snprintf(lab, size, "%.*e", decimals, value);
+        return;
     }
-    else
-    {
-        int dec = (nb_decimals < 10 ? nb_decimals : 9);
-        double base = floor(asup * dmajor);
-        int space = dec + (base > 0 ? (int)log10(base): 0) + 1 \
-                    + (minus ? 1 : 0) + 1;
-        snprintf (fmt, 32, "%%%i.%if", space, dec);
-        fmt[31] = '\0';
-        snprintf (lab, size, fmt, mark * dmajor);
-        lab[size-1] = '\0';
+
+    if (nb_decimals == 0) {
+        snprintf(lab, size, "%.0f", value);
+    } else {
+        const bool minus = m_inf < 0;
+        const double base = floor((minus ? -m_inf : m_sup) * dmajor);
+        const int width = nb_decimals + (base > 0 ? int(log10(base)) : 0) + 2 + minus;
+        snprintf(lab, size, "%*.*f", width, nb_decimals, value);
     }
 }
 
