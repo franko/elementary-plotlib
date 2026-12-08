@@ -655,6 +655,19 @@ void plot::clear_current_layer()
     }
 }
 
+void plot::replace_current_layer(sg_drawable_list drawing)
+{
+    clear_current_layer();
+    auto& layer = *current_layer();
+    static_cast<sg_drawable_list&>(layer) = std::move(drawing);
+    layer.clear_bounding_box();
+    if (m_auto_limits) {
+        m_bbox_updated = false;
+        m_enlarged_layer = true;
+        invalidate_layout();
+    }
+}
+
 int plot::current_layer_index()
 {
     return m_layers.size();

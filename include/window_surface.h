@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <optional>
 
 #include "display_window.h"
@@ -25,12 +26,15 @@ public:
     int attach(elem_plot* p, const char* slot_str);
     void split(const char* split_str);
     void slot_refresh_request(unsigned index);
+    std::optional<uint64_t> animation_slot_id(unsigned index) const;
+    void post_animation_frame(unsigned index, uint64_t slot_id, sg_drawable_list frame);
     agg::pod_bvector<elem_plot *> linked_plots() const;
 
     // The following operations run on the window's event thread.
     bool resize(unsigned width, unsigned height, int pixel_width, int pixel_height);
     void render();
     void slot_refresh(unsigned index);
+    void refresh_animation_frames();
     void update_window_area();
 
     void enable_navigation(bool enabled);
@@ -58,6 +62,12 @@ private:
     window_part m_part;
     mutable std::mutex m_slots_mutex;
     std::vector<plot_ref> m_plots;
+    struct animation_frame {
+        uint64_t slot_id;
+        sg_drawable_list drawing;
+    };
+    std::mutex m_animation_mutex;
+    std::map<unsigned, animation_frame> m_animation_frames;
     uint64_t m_next_slot_id = 1;
     uint64_t m_attachment_generation = 0;
     bool m_navigation_enabled = false;

@@ -116,6 +116,46 @@ void window_surface::slot_refresh_request(unsigned index)
     }
 }
 
+std::optional<uint64_t> window_surface::animation_slot_id(unsigned index) const
+{
+    std::lock_guard<std::mutex> lock(m_slots_mutex);
+    if (index < m_plots.size() && m_plots[index].plot_ptr) {
+        return m_plots[index].id;
+    }
+    return std::nullopt;
+}
+
+void window_surface::post_animation_frame(unsigned index, uint64_t slot_id, sg_drawable_list frame)
+{
+    std::lock_guard<std::mutex> lock(m_animation_mutex);
+    const bool needs_wake = m_animation_frames.empty();
+    m_animation_frames.insert_or_assign(index, animation_frame{slot_id, std::move(frame)});
+    if (needs_wake && !m_window->post_animation_refresh()) {
+        m_animation_frames.clear();
+    }
+}
+
+void window_surface::refresh_animation_frames()
+{
+    decltype(m_animation_frames) frames;
+    {
+        std::lock_guard<std::mutex> lock(m_animation_mutex);
+        frames.swap(m_animation_frames);
+    }
+    for (auto& [index, frame] : frames) {
+        {
+            std::lock_guard<std::mutex> lock(m_slots_mutex);
+            if (index >= m_plots.size() || m_plots[index].id != frame.slot_id) {
+                continue;
+            }
+            auto& plot = *m_plots[index].plot_ptr;
+            plot::drawing_context context(plot);
+            plot.replace_current_layer(std::move(frame.drawing));
+        }
+        slot_refresh(index);
+    }
+}
+
 void window_surface::update_window_area()
 {
     if (m_canvas) {

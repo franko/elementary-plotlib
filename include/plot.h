@@ -297,6 +297,7 @@ public:
     bool push_layer();
     bool pop_layer();
     void clear_current_layer();
+    void replace_current_layer(sg_drawable_list drawing);
     bool has_drawing_queue() const { return m_drawing_queue.size() != 0; }
 
     struct draw_range {

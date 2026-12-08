@@ -1,6 +1,6 @@
 #pragma once
 
-#include <cassert>
+#include <chrono>
 #include <condition_variable>
 #include <mutex>
 
@@ -9,39 +9,32 @@ enum task_status { kTaskRunning = 0, kTaskComplete };
 template <typename StatusOrderedEnum>
 class status_notifier {
 public:
-    status_notifier(): m_status(StatusOrderedEnum(0)), m_request_pending(false) { }
+    status_notifier(): m_status(StatusOrderedEnum(0)) { }
 
-    // Protection may be needed.
-    StatusOrderedEnum value() const { return m_status; }
+    StatusOrderedEnum value() const {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_status;
+    }
 
-    // Set the status and send notification to requester, if there is one and
-    // is waiting for the given code.
+    // Wake waiters so each can check its requested status.
     void set(StatusOrderedEnum new_status) {
-        m_mutex.lock();
+        std::lock_guard<std::mutex> lock(m_mutex);
         m_status = new_status;
-        if (m_request_pending && m_request_status == new_status) {
-            m_condition.notify_one();
-            m_mutex.unlock(); // Valgrid seems to suggest it should go after the notify.
-        } else {
-            m_mutex.unlock();
-        }
+        m_condition.notify_all();
     }
 
     void wait_for_status(StatusOrderedEnum request) {
-        std::unique_lock<std::mutex> lk(m_mutex);
-        assert(!m_request_pending);
-        m_request_status = request;
-        if (m_status < request) {
-            m_request_pending = true;
-            m_condition.wait(lk, [this] { return this->m_status >= this->m_request_status; });
-            m_request_pending = false;
-        }
+        std::unique_lock<std::mutex> lock(m_mutex);
+        m_condition.wait(lock, [&] { return m_status >= request; });
+    }
+
+    bool wait_until(StatusOrderedEnum request, std::chrono::steady_clock::time_point deadline) {
+        std::unique_lock<std::mutex> lock(m_mutex);
+        return m_condition.wait_until(lock, deadline, [&] { return m_status >= request; });
     }
 
 private:
     StatusOrderedEnum m_status;
-    bool m_request_pending;
-    StatusOrderedEnum m_request_status;
     std::condition_variable m_condition;
-    std::mutex m_mutex;
+    mutable std::mutex m_mutex;
 };

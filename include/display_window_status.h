@@ -24,6 +24,9 @@ public:
     void wait_for_status(window_status_e request) {
         m_window_status.wait_for_status(request);
     }
+    bool wait_until_closed(std::chrono::steady_clock::time_point deadline) {
+        return m_window_status.wait_until(window_closed, deadline);
+    }
 private:
     status_notifier<window_status_e> m_window_status;
 };

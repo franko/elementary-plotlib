@@ -261,6 +261,10 @@ void window_sdl::event_loop(status_notifier<task_status> *initialization) {
                     if (window) {
                         window->process_update_event();
                     }
+                } else if (event.user.code == kAnimationRefresh) {
+                    if (auto* window = select_on_window_id(event.user.windowID)) {
+                        window->m_window_surface.refresh_animation_frames();
+                    }
                 } else if (event.user.code == kCreateWindow) {
                     complete_notify<window_create_message> *create = (complete_notify<window_create_message> *) event.user.data1;
                     window_create_message& message = create->message();
@@ -297,6 +301,7 @@ void window_sdl::event_loop(status_notifier<task_status> *initialization) {
 
 void window_sdl::setup_sdl_window(SDL_Window *window) {
     m_window = window;
+    m_window_id = SDL_GetWindowID(window);
     m_renderer = SDL_CreateRenderer(m_window, -1, 0);
     if (!m_renderer) {
         fatal_exception("could not create SDL renderer");
@@ -446,6 +451,17 @@ bool window_sdl::send_update_region_event() {
         return (SDL_PushEvent(&event) >= 0);
     }
     return false;
+}
+
+bool window_sdl::post_animation_refresh() {
+    if (status() != graphics::window_running) {
+        return false;
+    }
+    SDL_Event event{};
+    event.type = g_user_event_type;
+    event.user.code = kAnimationRefresh;
+    event.user.windowID = m_window_id;
+    return SDL_PushEvent(&event) == 1;
 }
 
 bool window_sdl::sdl_thread_create_window(const char *caption,

@@ -20,12 +20,13 @@ struct window_entry {
 };
 
 class window_sdl : public graphics::display_window_status {
-    enum { kUpdateRegion, kCreateWindow, kQuitEventLoop };
+    enum { kUpdateRegion, kCreateWindow, kQuitEventLoop, kAnimationRefresh };
 public:
     window_sdl(graphics::window_surface& window_surface);
 
     void start(unsigned width, unsigned height, unsigned flags, window_close_callback *callback);
     bool send_request(graphics::window_request request_type, int plot_index) override;
+    bool post_animation_refresh() override;
     void update_region(const graphics::image& img, const agg::rect_i& r) override;
 
     static void event_loop(status_notifier<task_status> *initialization);
@@ -62,6 +63,7 @@ private:
     static void close_all_windows();
 
     SDL_Window *m_window;
+    Uint32 m_window_id = 0;
     SDL_Renderer *m_renderer;
     SDL_Texture *m_texture;
     SDL_Texture *m_toolbar_texture = nullptr;

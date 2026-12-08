@@ -15,6 +15,8 @@ enum class window_request {
 
 struct display_window {
     virtual bool send_request(window_request request_type, int plot_index) = 0;
+    // Post a GUI event without waiting for it to be processed.
+    virtual bool post_animation_refresh() { return false; }
 
     // should be protected so that it can be called only from the
     // window's thread.

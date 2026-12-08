@@ -76,6 +76,26 @@ meson compile -C build plot-navigation
 ./build/samples/plot-navigation
 ```
 
+Animation (SDL)
+---
+
+[`plot-animation`](samples/plot-animation.cpp) traces a Lissajous curve at a
+target of 60 FPS. To see the skipped-frame counter rise, enable the demo's
+simulated workload, which stalls the frame callback every two seconds:
+
+```sh
+meson compile -C build plot-animation
+ELEM_ANIMATION_SLOW=1 ./build/samples/plot-animation
+```
+
+Call `elem::RunAnimation` from `ELEM_USER_MAIN` or a worker after starting
+the window. The callback receives the nominal frame time and the number of
+timeline frames skipped since the previous callback. Build the frame in the
+supplied `elem::Group` and return `FrameAction::Present` to replace the plot's
+top layer. Use `Plot::PushLayer()` before starting the animation to keep a
+static background underneath. `Skip` leaves the display alone, and `Stop`
+ends the runner. Closing the window also ends the runner.
+
 Installing the library
 ---
 

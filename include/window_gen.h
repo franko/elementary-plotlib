@@ -79,6 +79,12 @@ public:
         m_window.send_request(graphics::window_request::close, 0);
     }
 
+    bool is_running() { return m_window.status() == graphics::window_running; }
+
+    bool wait_until_closed(std::chrono::steady_clock::time_point deadline) {
+        return m_window.wait_until_closed(deadline);
+    }
+
     graphics::window_surface *get_window_surface() override {
         return &m_surface;
     }

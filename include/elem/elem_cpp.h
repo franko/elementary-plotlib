@@ -28,7 +28,10 @@
 #ifndef ELEM_PLOT_CPP_H_
 #define ELEM_PLOT_CPP_H_
 
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <functional>
 #include <initializer_list>
 #include <utility>
 #include <cstdint>
@@ -288,6 +291,7 @@ private:
     // Plot::AddGroup and Plot::AddAnnotation need the inner elem_group pointer.
     friend class Plot;
     friend class Legend;
+    friend class Window;
 };
 
 class Legend {
@@ -361,6 +365,21 @@ private:
     friend class FX::FXElemWindow;
 };
 
+enum class FrameAction { Present, Skip, Stop };
+
+struct AnimationFrame {
+    std::uint64_t index;
+    std::chrono::duration<double> time;
+    // Timeline frames bypassed before this callback; excludes GUI coalescing.
+    std::uint64_t skipped;
+};
+
+struct AnimationOptions {
+    double fps = 60.0;
+    // Optional flag owned by the caller; keep it alive until the runner returns.
+    const std::atomic<bool>* cancel = nullptr;
+};
+
 class Window {
 public:
     Window();
@@ -376,8 +395,20 @@ public:
     void Close();
 
 private:
+    friend void RunAnimation(Window&, unsigned, AnimationOptions,
+                             std::function<FrameAction(const AnimationFrame&, Group&)>);
+
+    static elem_group* TakeAnimationGroup(Group& group);
     elem_window *window_impl_;
 };
+
+// Run on a worker or in ELEM_USER_MAIN, after starting an SDL window. Each
+// callback builds a detached group. Present replaces the plot's current layer
+// asynchronously; lower layers stay intact. Skip and Stop discard the group.
+// Use one producer per plot and keep its attachment and layer stack fixed.
+// Closing the window or setting cancel ends the run after any active callback.
+void RunAnimation(Window& window, unsigned slot, AnimationOptions options,
+                  std::function<FrameAction(const AnimationFrame&, Group&)> update);
 
 void InitializeFonts();
 
