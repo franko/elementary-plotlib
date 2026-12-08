@@ -21,7 +21,6 @@ All the definitions are provided by a single header file, ``elem/elem.h``.
    plot.rst
    window.rst
    plot-window-lifetime.rst
-   fox-integration.rst
    lua-bindings.rst
    graphical-element-c.rst
    plot-c.rst

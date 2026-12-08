@@ -13,7 +13,6 @@ It works by adding graphical elements in plots and by attaching the plots to win
 By default each plot automatically handles the scale and show the plotting axis and labels but the behavior of the plot is customizable.
 
 The library use by default the native windows provided by the hosting system.
-In addition it can be integrated with existing GUI toolkits. Currently only the FOX toolkit is supported.
 
 The library works on Windows, using MinGW and on Linux.
 It has minimal dependency by requiring only the AGG and freetype2 libraries.
@@ -37,7 +36,6 @@ The Elementary Plot library requires:
 
 - the AGG library, 2.4 or 2.5
 - the freetype2 library, any recent version since 2.7 should work
-- the FOX library, 1.6, optional, only to build the support for FOX integration
 
 On linux or similar systems you may install the development packages provided by the distribution.
 

@@ -3,7 +3,6 @@ Elementary Plot Library — *A C/C++ library for high-quality plots and animatio
 Looking for an open-source library that gives you a simple API to easily
 create high-quality plots on major desktop platforms? Do you need to pop
 a native window to display a plot without the need of a third-party library?
-Do you need integration with the FOX toolkit?
 *Here it is.* And it's free to use, even for commercial purposes.
 
 [![MIT License](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -19,10 +18,6 @@ Display a native window to display the plot or the animations without thind-part
 **High quality plots**
 
 the Elementary Plot library use the Anti-Grain library with subpixel resolution to create high-quality plots. The fonts are rendered using state of the art algorithm for font rendering but only basic text layout is supported.
-
-**Integration with existing toolkits**
-
-The library is thought to be integrated with existing GUI toolkits with minimal work. Currently only an implementation for the [FOX Toolkit](http://www.fox-toolkit.org/) is provided but it can be used as an example to integrate the Elementary Plot library with other toolkits.
 
 **Documentation available**
 
@@ -114,8 +109,7 @@ Installing the library
 ---
 
 The library can be compiled using the Meson build system and it does require the
-AGG and freetype2 libraries. If the FOX library is detected in addition the FOX
-support library will be built.
+AGG and freetype2 libraries.
 
 To build the library and the examples use the following command:
 ```

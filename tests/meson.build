@@ -46,20 +46,6 @@ window_tests = [
     {'name': 'test-window-markers-c', 'sources': 'test-window-markers-c.c'},
 ]
 
-fox_tests = [
-    {'name': 'test-fox-window', 'sources': 'test-fox-window.cpp'},
-    {'name': 'test-fox-window-2', 'sources': 'test-fox-window-2.cpp'},
-    {'name': 'test-fox-window-3', 'sources': 'test-fox-window-3.cpp'},
-    {'name': 'test-fox-host', 'sources': 'test-fox-host.cpp'},
-    {'name': 'test-fox-host-2', 'sources': 'test-fox-host-2.cpp'},
-    {'name': 'test-fox-host-3', 'sources': 'test-fox-host-3.cpp'},
-    {'name': 'test-fox-host-3b', 'sources': 'test-fox-host-3b.cpp'},
-    {'name': 'test-fox-host-3c', 'sources': 'test-fox-host-3c.cpp'},
-    {'name': 'test-fox-host-3d', 'sources': 'test-fox-host-3d.cpp'},
-    {'name': 'test-fox-host-3e', 'sources': 'test-fox-host-3e.cpp'},
-    {'name': 'test-fox-host-close', 'sources': 'test-fox-host-close.cpp'},
-]
-
 foreach test : window_tests
     executable(test['name'], test['sources'],
         include_directories: libelem_include,
@@ -67,17 +53,6 @@ foreach test : window_tests
         cpp_args: libelem_cflags,
         gui_app: false)
 endforeach
-
-if enable_fox
-    foreach test : fox_tests
-        executable(test['name'], test['sources'],
-            include_directories: libelem_include,
-            dependencies: [libelemwin_dep, fox_dep],
-            cpp_args: libelem_cflags,
-            link_with: libelem_fox,
-            gui_app: false)
-    endforeach
-endif
 
 if enable_lua
     executable('lua-run', 'lua-run.cpp',

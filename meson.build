@@ -43,17 +43,6 @@ pkg.generate(libelem_win,
     url : 'github.com/franko/elementary-plotlib',
 )
 
-fox_dep = dependency('fox', required: false)
-enable_fox = (get_option('fox') and fox_dep.found())
-
-if enable_fox
-    subdir('fox')
-    install_headers('include/elem/elem_fox.h', subdir: 'elem')
-    install_headers('include/elem/elem_fox_cpp.h', subdir: 'elem')
-    install_headers('include/FXElemWindow.h')
-    install_headers('include/FXElemBaseWindow.h')
-endif
-
 sol_dep = dependency('sol2', required: false)
 
 luajit_dep  = dependency('luajit', required: false)

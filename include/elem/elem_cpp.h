@@ -41,10 +41,6 @@
 // Forward declaration of C API objects.
 #include "elem/elem_c_forward.h"
 
-namespace FX {
-    class FXElemWindow;
-}
-
 namespace elem {
 
 typedef uint32_t Color;
@@ -362,7 +358,6 @@ private:
     elem_plot *plot_impl_;
 
     friend class Window;
-    friend class FX::FXElemWindow;
 };
 
 enum class FrameAction { Present, Skip, Stop };
