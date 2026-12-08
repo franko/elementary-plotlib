@@ -133,7 +133,8 @@ Legend Locations
   .. c:function:: void elem_plot_show(elem_plot *plot, unsigned width, unsigned height, unsigned flags)
 
     Show the plot on the screen with the given width and height.
-    The flags argument is currently unused and should be set to :c:macro:`elem_window_resize`.
+    The flags argument accepts :c:macro:`elem_window_resize` and
+    :c:macro:`elem_window_navigation`.
     It works internally by creating and showing on the screen a window.
     The function :c:func:`elem_window_wait` can be used to wait until the window is closed.
 

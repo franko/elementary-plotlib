@@ -12,10 +12,12 @@ The library can be used create plots and show them on the screen directly from C
 It works by adding graphical elements in plots and by attaching the plots to windows to show them on the screen.
 By default each plot automatically handles the scale and show the plotting axis and labels but the behavior of the plot is customizable.
 
-The library use by default the native windows provided by the hosting system.
+The library uses SDL2 for its window and input-event handling on Windows,
+GNU/Linux, and macOS. Plots are rendered off-screen with AGG and FreeType and
+presented through an SDL2 window.
 
-The library works on Windows, using MinGW and on Linux.
-It has minimal dependency by requiring only the AGG and freetype2 libraries.
+The library works on Windows, using MinGW, on GNU/Linux, and on macOS.
+It requires the AGG, FreeType2, and SDL2 libraries.
 
 Documentation
 -------------
@@ -36,13 +38,14 @@ The Elementary Plot library requires:
 
 - the AGG library, 2.4 or 2.5
 - the freetype2 library, any recent version since 2.7 should work
+- the SDL2 library, version 2.0 or later
 
 On linux or similar systems you may install the development packages provided by the distribution.
 
 As an alternative you may use the `lhelper package utility <https://github.com/franko/lhelper>`_ which includes ready-to-go recipes for the required libraries.
 It works on unix-like system and on Windows using MSYS2.
 
-On Windows we recommend using MSYS2 with the mingw-w64 packages to produce fully native Window executable.
+On Windows we recommend using MSYS2 with the mingw-w64 packages to produce a fully native Windows executable.
 In addition the MSYS2 provides recent versions of the GCC and the Clang compiler.
 
 Install instructions

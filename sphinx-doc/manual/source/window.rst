@@ -8,6 +8,12 @@ Window's flags
 
 .. cpp:enumerator:: WindowResize
 
+.. cpp:enumerator:: WindowNavigation
+
+  Add a navigation toolbar with Home, Back, Forward, Pan, and Box zoom
+  controls. Drag inside a plot to pan or zoom, and scroll over it to zoom
+  around the pointer.
+
 .. cpp:class:: Window
 
   A window that can accommodate one or more plots to be shown on the screen.
@@ -64,7 +70,8 @@ Window's flags
   .. cpp:function:: void Start(unsigned width, unsigned height, unsigned flags)
 
     Show the window on the screen with the given width and height.
-    Thhe flags currently accept only the :cpp:enumerator:`WindowResize`.
+    The supported flags are :cpp:enumerator:`WindowResize` and
+    :cpp:enumerator:`WindowNavigation`.
 
   .. cpp:function:: void Wait()
 

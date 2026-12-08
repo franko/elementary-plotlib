@@ -2,7 +2,7 @@ Elementary Plot Library — *A C/C++ library for high-quality plots and animatio
 
 Looking for an open-source library that gives you a simple API to easily
 create high-quality plots on major desktop platforms? Do you need to pop
-a native window to display a plot without the need of a third-party library?
+up a window to display a plot with a small, portable dependency?
 *Here it is.* And it's free to use, even for commercial purposes.
 
 [![MIT License](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -13,7 +13,8 @@ Simple C and C++ API to easily create and display plots with a few lines of code
 
 **With batteries included**
 
-Display a native window to display the plot or the animations without thind-party libraries on Windows and X Window's based systems.
+Display plots and animations in a portable window powered by SDL2, with AGG
+and FreeType doing the rendering.
 
 **High quality plots**
 
@@ -43,9 +44,9 @@ To make faster animations the graphical elements inside a plot can be organized 
 
 The window is used to show the plot on the screen. It can accomodate one plots or more by choosing a special layout. When a plot is updated by adding or removing some elements the window on the screen can be updated by calling a specific function.
 
-With the SDL2 backend, pass `elem::WindowNavigation` to `Plot::Show` or
-`Window::Start` (in C, `elem_window_navigation` to `elem_plot_show` or
-`elem_window_start`). For example:
+Pass `elem::WindowNavigation` to `Plot::Show` or `Window::Start` (in C,
+`elem_window_navigation` to `elem_plot_show` or `elem_window_start`).
+For example:
 
 ```cpp
 plot.Show(800, 600, elem::WindowResize | elem::WindowNavigation);
@@ -71,7 +72,7 @@ meson compile -C build plot-navigation
 ./build/samples/plot-navigation
 ```
 
-Animation (SDL)
+Animation
 ---
 
 [`plot-animation`](samples/plot-animation.cpp) traces a Lissajous curve at a
@@ -108,29 +109,25 @@ meson compile -C build plot-wave-packet
 Installing the library
 ---
 
-The library can be compiled using the Meson build system and it does require the
-AGG and freetype2 libraries.
+The library can be built using the Meson build system. It requires the AGG,
+FreeType2, and SDL2 development libraries. SDL2 is the only window and event
+backend.
 
 To build the library and the examples use the following command:
-```
-> meson build
-> ninja -C build
-```
-
-The library can be also built using the SDL2 library backend.
-It can be enabled using the option 'sdl' with Meson:
 
 ```
-> meson -Dsdl=true build
-> ninja -C build
+> meson setup build
+> meson compile -C build
 ```
 
 Rendering of graphical elements
 ----
 
-All the graphical elements are represented in vector form. The rendering is done using the Agg library with subpixel resolution or with ordinary anti-alias.
+All the graphical elements are represented in vector form. The rendering is
+done using the AGG library with subpixel resolution or with ordinary
+anti-alias, and the resulting RGB image is presented through SDL2.
 
-The text drawing is doing using the freetype library. The font system is extremely simple and thought to display only simple ascii-based text.
+The text drawing is done using the FreeType library. The font system is extremely simple and thought to display only simple ascii-based text.
 
 
 Current status
@@ -141,13 +138,9 @@ Its current status is 1.0 pre-release.
 
 A clean and simple C and C++ API is now available to make the utilisation of the library super-simple and to isolate from the implementation details.
 
-The library currently works and has native windows support on Windows and
-GNU/Linux.
-On other operating systems the library can work using the SDL2 library backend.
-
-The Elementary Plot library may works on Mac OS X using the SDL2 backend
-but currently it is not tested neither it is supported.
-Contributions to tests the library on Mac OS X are welcome.
+The library uses SDL2 as its only window and event backend on Windows,
+GNU/Linux, and macOS. Rendering is done off-screen by AGG and FreeType, and
+SDL2 presents the finished image in the window.
 
 The documentation for the library is available in the form of a [reference manual](http://franko.github.io/elementary-plotlib/).
 
@@ -163,7 +156,7 @@ Among the more important limitations of the current implementation:
   - mouse and keyboard input are used for plot navigation; there is no public event callback API
   - no advanced text-layout capabilities
   - only a single type of font is available
-  - no harware acceleration
+  - no hardware-accelerated vector rendering (all plots are rasterized on the CPU)
   - plot has only a few options and are generally not very customizable
 
 More Screenshots

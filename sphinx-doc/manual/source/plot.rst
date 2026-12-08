@@ -122,7 +122,8 @@ Plot
   .. cpp:function:: void Show(unsigned width, unsigned height, unsigned flags)
 
     Show the plot on the screen with the given width and height.
-    The flags argument is currently unused and should be set to :cpp:enumerator:`WindowResize`.
+    The flags argument accepts :cpp:enumerator:`WindowResize` and
+    :cpp:enumerator:`WindowNavigation`.
     It works internally by creating and showing on the screen a window.
     The function :cpp:func:`Plot::Wait` can be used to wait until the window is closed.
 
