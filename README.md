@@ -96,6 +96,20 @@ top layer. Use `Plot::PushLayer()` before starting the animation to keep a
 static background underneath. `Skip` leaves the display alone, and `Stop`
 ends the runner. Closing the window also ends the runner.
 
+[`plot-wave-packet`](samples/plot-wave-packet.cpp), inspired by GSL Shell's
+wave-particle demo, shows a quantum wave packet reflecting from and transmitting
+through a potential step. The gray curve is the initial density; the green curve
+evolves for 22 seconds and then stays on the final frame. The sample uses the
+standard C++ library for the numerical calculation.
+A second window shows the spacing between adjacent energy levels and the
+initial probability carried by each mode. The orange line marks the step
+energy in both plots.
+
+```sh
+meson compile -C build plot-wave-packet
+./build/samples/plot-wave-packet
+```
+
 Installing the library
 ---
 
