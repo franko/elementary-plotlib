@@ -23,6 +23,13 @@ public:
         m_symbol->apply_transform(m_scale, as);
     }
 
+    bool apply_projection(const plot_projection& projection) override {
+        m_symbol->apply_transform(m_scale, 1.0);
+        return path_base_scaling::apply_projection(projection);
+    }
+
+    bool can_fill_projected(const plot_projection&) override { return true; }
+
     void rewind(unsigned path_id) override {
         m_marker_conv.rewind(path_id);
     }
@@ -40,6 +47,9 @@ public:
     }
 
     str write_svg(int id, agg::rgba8 c, double h) override {
+        if (m_projection.scales.logarithmic()) {
+            return elem_object::write_svg(id, c, h);
+        }
         str marker_id;
         str marker_def = gen_svg_marker_def(id, c, marker_id);
 
@@ -66,7 +76,7 @@ private:
     elem_markers(const elem_markers& source, elem_object* sym) : elem_path(),
         m_marker_conv(m_path_scaling, sym ? *sym : throw std::invalid_argument("marker symbol must not be empty")),
         m_size(source.m_size), m_scale(source.m_scale), m_symbol(sym) {
-        m_scaling_matrix = source.m_scaling_matrix;
+        path_base_scaling::apply_projection(source.m_projection);
     }
 
     str gen_svg_marker_def(int id, agg::rgba8 c, str& marker_id) {
@@ -104,7 +114,7 @@ private:
 
 
 private:
-    my::conv_simple_marker<agg::conv_transform<agg::path_storage>, elem_object> m_marker_conv;
+    my::conv_simple_marker<projected_path<agg::path_storage>, elem_object> m_marker_conv;
     double m_size;
     agg::trans_affine_scaling m_scale;
     elem_object* m_symbol;

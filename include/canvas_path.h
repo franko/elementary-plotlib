@@ -45,6 +45,10 @@ public:
         agg::bounding_rect_single(m_path, 0, x1, y1, x2, y2);
     }
 
+    opt_rect<double> model_bounds(const plot_projection& projection) override {
+        return sample_bounds(m_path, projection);
+    }
+
     void path_from_initializer_list(std::initializer_list<std::pair<double, double>> lst) {
         bool first = true;
         for (const auto& v : lst) {
@@ -58,6 +62,20 @@ public:
     }
 
 protected:
+    template <class Source>
+    static opt_rect<double> sample_bounds(Source& source, const plot_projection& projection,
+                                          bool* complete = nullptr) {
+        opt_rect<double> result;
+        source.rewind(0);
+        double x, y;
+        for (unsigned cmd; !agg::is_stop(cmd = source.vertex(&x, &y));) {
+            if (agg::is_vertex(cmd) && !projection.include_sample(result, x, y) && complete) {
+                *complete = false;
+            }
+        }
+        return result;
+    }
+
     agg::path_storage m_path;
 };
 
@@ -65,15 +83,21 @@ protected:
    the related apply_transform method from elem_object interface. */
 class path_base_scaling : public elem_path_base {
 public:
-    path_base_scaling() : elem_path_base(), m_scaling_matrix(), m_path_scaling(m_path, m_scaling_matrix) { }
+    path_base_scaling() : m_path_scaling(m_path) { }
 
     void apply_transform(const agg::trans_affine& m, double as) override {
-        m_scaling_matrix = m;
+        path_base_scaling::apply_projection(plot_projection(m));
+    }
+
+    bool apply_projection(const plot_projection& projection) override {
+        m_projection = projection;
+        m_path_scaling.set_projection(projection);
+        return true;
     }
 
 protected:
-    agg::trans_affine m_scaling_matrix;
-    agg::conv_transform<agg::path_storage> m_path_scaling;
+    plot_projection m_projection;
+    projected_path<agg::path_storage> m_path_scaling;
 };
 
 class elem_path : public path_base_scaling {
@@ -92,10 +116,16 @@ public:
         return m_path_scaling.vertex(x, y);
     }
 
+    bool can_fill_projected(const plot_projection& projection) override {
+        bool complete = true;
+        sample_bounds(m_path, projection, &complete);
+        return complete;
+    }
+
     elem_object *copy() const override {
         auto new_object = std::make_unique<elem_path>();
         vertex_source_copy(new_object->m_path, m_path);
-        new_object->m_scaling_matrix = m_scaling_matrix;
+        new_object->apply_projection(m_projection);
         return new_object.release();
     }
 };

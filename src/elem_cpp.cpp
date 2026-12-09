@@ -314,6 +314,10 @@ void Plot::SetLimits(float x1, float y1, float x2, float y2) {
     elem_plot_set_limits(plot_impl_, x1, y1, x2, y2);
 }
 
+bool Plot::SetAxisLogarithmic(Axis axis, bool logarithmic) {
+    return elem_plot_set_axis_logarithmic(plot_impl_, axis, logarithmic);
+}
+
 void Plot::SetAxisLabelsAngle(const Axis& axis, float angle) {
     elem_plot_set_label_angle(plot_impl_, axis, angle);
 }

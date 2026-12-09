@@ -79,6 +79,15 @@ public:
         return result;
     }
 
+    opt_rect<double> log_data_bounds(const plot_projection& projection) const override {
+        const auto effective = projection.placed(m_local_to_parent);
+        opt_rect<double> result;
+        for (const auto& child : m_children) {
+            result.add<rect_union>(child->log_data_bounds(effective));
+        }
+        return result;
+    }
+
     /* Return the painted bounds in logical screen coordinates after applying
        the nominal parent-to-screen transform. The group transform is applied
        first, matching draw(). This pass resolves geometry and bounds without
@@ -92,18 +101,16 @@ public:
         return result;
     }
 
-    void draw(virtual_canvas& canvas, const agg::trans_affine& parent_to_screen,
+    void draw(virtual_canvas& canvas, const plot_projection& projection,
               opt_rect<double>* painted_bounds = nullptr) override
     {
-        // AGG multiplication applies the left transform first.
-        agg::trans_affine m = m_local_to_parent;
-        m.multiply(parent_to_screen);
+        const auto effective = projection.placed(m_local_to_parent);
         if (painted_bounds) {
             painted_bounds->clear();
         }
         opt_rect<double> child_bounds;
         for (auto& child : m_children) {
-            child->draw(canvas, m, painted_bounds ? &child_bounds : nullptr);
+            child->draw(canvas, effective, painted_bounds ? &child_bounds : nullptr);
             if (painted_bounds) {
                 // Child bounds are already in screen coordinates.
                 painted_bounds->add<rect_union>(child_bounds);
@@ -142,7 +149,9 @@ public:
         return opt_rect<double>();
     }
 
-    void draw(virtual_canvas& canvas, const agg::trans_affine& parent_to_screen,
+    opt_rect<double> log_data_bounds(const plot_projection&) const override { return {}; }
+
+    void draw(virtual_canvas& canvas, const plot_projection& projection,
               opt_rect<double>* painted_bounds = nullptr) override
     {
         if (painted_bounds) {
@@ -150,8 +159,7 @@ public:
         }
         // Resolve the anchor on every draw rather than caching it at insertion.
         double x = m_anchor_x, y = m_anchor_y;
-        parent_to_screen.transform(&x, &y);
-        if (!std::isfinite(x) || !std::isfinite(y)) {
+        if (!projection.transform(&x, &y)) {
             return;
         }
         // A pure screen translation: the plot's linear scaling deliberately

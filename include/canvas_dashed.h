@@ -35,7 +35,7 @@ public:
     elem_object *copy() const override {
         auto new_object = std::make_unique<elem_dashed>();
         vertex_source_copy(new_object->m_path, m_path);
-        new_object->m_scaling_matrix = m_scaling_matrix;
+        new_object->apply_projection(m_projection);
         new_object->m_dash_lengths = m_dash_lengths;
         new_object->m_svg_dash_array = m_svg_dash_array;
         for (unsigned k = 0; k < m_dash_lengths.size(); k += 2) {
@@ -46,7 +46,7 @@ public:
     }
 
 protected:
-    agg::conv_dash<agg::conv_transform<agg::path_storage>> m_path_dash;
+    agg::conv_dash<projected_path<agg::path_storage>> m_path_dash;
     agg::pod_bvector<double> m_dash_lengths;
     str m_svg_dash_array;
 };

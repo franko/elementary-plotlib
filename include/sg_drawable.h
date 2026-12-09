@@ -72,7 +72,8 @@ public:
     virtual ~sg_drawable() = default;
     virtual std::unique_ptr<sg_drawable> clone() const = 0;
     virtual opt_rect<double> data_bounds() const = 0;
-    virtual void draw(virtual_canvas& canvas, const agg::trans_affine& parent_to_screen,
+    virtual opt_rect<double> log_data_bounds(const plot_projection& projection) const = 0;
+    virtual void draw(virtual_canvas& canvas, const plot_projection& projection,
                       opt_rect<double>* painted_bounds = nullptr) = 0;
 };
 

@@ -1,4 +1,6 @@
 #include "canvas_path.h"
+#include "canvas_dashed.h"
+#include "canvas_markers.h"
 #include "canvas_svg.h"
 #include "image_buf.h"
 #include "plot.h"
@@ -28,6 +30,7 @@ struct recording_canvas : virtual_canvas {
     };
 
     std::vector<label> labels;
+    std::vector<agg::vertex_d> outline;
     int tick_segments = 0;
     int elements = 0;
     plot_render_info info;
@@ -46,6 +49,9 @@ struct recording_canvas : virtual_canvas {
         object.rewind(0);
         for (auto cmd = object.vertex(&x, &y); !agg::is_stop(cmd); cmd = object.vertex(&x, &y)) {
             tick_segments += agg::is_line_to(cmd);
+            if (agg::is_vertex(cmd)) {
+                outline.emplace_back(x, y, cmd);
+            }
         }
     }
     void draw_noaa(elem_object& object, agg::rgba8 color) override { draw(object, color); }
@@ -207,6 +213,90 @@ void check_deep_zoom_labels()
     require(x_labels >= 2 && y_labels >= 2, "deep-zoom labels did not fit the fixed gutters");
 }
 
+void check_log_axes()
+{
+    plot value(plot::auto_limits);
+    auto path = std::make_unique<elem_path>();
+    path->move_to(0, 1);
+    path->line_to(9, 10);
+    path->line_to(-1, -1000);
+    path->line_to(19, 20);
+    path->line_to(99, 100);
+    sg_group group(agg::trans_affine_translation(1, 0));
+    group.add(path.release(), colors::black(), 0, colors::zero(), graphics::property::outline);
+    value.add(std::make_unique<sg_group>(std::move(group)));
+    value.commit_pending_draw();
+    require(value.set_axis_logarithmic(graphics::x_axis, true), "could not enable log X");
+    require(value.set_axis_logarithmic(graphics::y_axis, true), "could not enable log Y");
+
+    const agg::rect_i slot{0, 0, 600, 400};
+    const auto result = render(value, slot);
+    const auto& bounds = result.info.visible_bounds;
+    require(bounds.x1 == 1 && bounds.y1 == 1 && bounds.x2 == 100 && bounds.y2 == 100,
+            "log auto limits did not use valid, placed samples");
+    const auto& vertices = result.outline;
+    require(vertices.size() == 4 && agg::is_move_to(vertices[0].cmd) &&
+            agg::is_line_to(vertices[1].cmd) && agg::is_move_to(vertices[2].cmd) &&
+            agg::is_line_to(vertices[3].cmd), "log projection bridged a gap or subdivided a line");
+    require(std::abs(vertices[1].x - 300) < 1e-8 && std::abs(vertices[1].y - 200) < 1e-8,
+            "a decade did not land halfway across a two-decade view");
+
+    require(value.set_axis_logarithmic(graphics::y_axis, false), "could not restore linear Y");
+    require(value.set_limits({1, 0, 100, 100}), "could not set positive log X limits");
+    const auto semilog = render(value, slot);
+    const auto& area = semilog.info.active_area;
+    require(semilog.outline.size() == 4 &&
+            std::abs(semilog.outline[1].y - (area.ty + area.sy / 10)) < 1e-8 && !semilog.info.scales.log_y,
+            "linear Y did not remain independent of log X");
+    require(!value.set_limits({0, 0, 100, 100}) && render(value, slot).info.visible_bounds.x1 == 1,
+            "invalid explicit log limits replaced the current limits");
+
+    value.set_units(true);
+    value.get_axis(graphics::y_axis).active = false;
+    const auto ticks = render(value, slot);
+    require(ticks.labels.size() == 3 && ticks.labels[0].content == "1" &&
+            ticks.labels[1].content == "10" && ticks.labels[2].content == "100" && ticks.tick_segments > 8,
+            "log axis did not draw decade labels and minor tick marks");
+    const agg::rect_d zoom{1.2, 0, 9, 100};
+    require(render(value, slot, {&zoom}).labels.size() >= 2,
+            "a log view without a visible decade lost its tick labels");
+}
+
+void check_log_plot_styles()
+{
+    plot value(0);
+    require(value.set_axis_logarithmic(graphics::x_axis, true) && value.set_limits({1, 0, 100, 2}),
+            "could not configure projection for styles");
+    const agg::rect_i slot{0, 0, 600, 400};
+    const auto initial = render(value, slot);
+    const auto& area = initial.info.active_area;
+    const double decade = area.tx + area.sx / 2;
+
+    auto dashes = std::make_unique<elem_dashed>();
+    dashes->add_dash(12, 8);
+    dashes->move_to(1, 1);
+    dashes->line_to(100, 1);
+    value.add(dashes.release(), colors::black(), 0, colors::zero(), graphics::property::outline);
+
+    auto markers = std::make_unique<elem_markers>(4, new elem_path{{-1, -1}, {1, 1}});
+    markers->move_to(0, 1);
+    markers->line_to(10, 1);
+    markers->line_to(100, 1);
+    value.add(markers.release(), colors::black(), 0, colors::zero(), graphics::property::outline);
+
+    recording_canvas queued;
+    opt_rect<double> painted;
+    plot::drawing_context context(value);
+    value.draw_queue(context, queued, affine_matrix(slot), initial.info, painted);
+    require(queued.outline.size() > 6 && painted.is_defined(), "log queue did not paint styled paths");
+    const auto& v = queued.outline;
+    require(std::abs(v[1].x - v[0].x - 12) < 1e-8 && std::abs(v[2].x - v[1].x - 8) < 1e-8,
+            "dash and gap lengths did not stay in pixels after projection");
+    require(std::abs(v[v.size() - 4].x - (decade - 4)) < 1e-8 &&
+            std::abs(v[v.size() - 3].x - (decade + 4)) < 1e-8,
+            "marker geometry was warped instead of projecting its anchor");
+}
+
 void check_svg(plot& value)
 {
     for (const auto dimensions : {std::pair{320, 320}, std::pair{960, 960}}) {
@@ -267,6 +357,8 @@ int main()
                 "could not set tick label format");
         check_layout(value);
         check_deep_zoom_labels();
+        check_log_axes();
+        check_log_plot_styles();
         value.set_title("Plot & data");
         check_svg(value);
         const int standard = raster_ink_width(value, 1);

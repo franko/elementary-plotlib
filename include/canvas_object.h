@@ -34,6 +34,7 @@
 
 #include "resource-manager.h"
 #include "pixel_fmt.h"
+#include "plot_projection.h"
 #include "draw_svg.h"
 #include "utils.h"
 #include "strpp.h"
@@ -71,6 +72,24 @@ class elem_object : public vertex_source {
 public:
     virtual void apply_transform(const agg::trans_affine& m, double as) = 0;
     virtual void bounding_box(double *x1, double *y1, double *x2, double *y2) = 0;
+
+    // Objects with screen-sized styling project their source before styling.
+    virtual bool apply_projection(const plot_projection&) { return false; }
+
+    virtual opt_rect<double> model_bounds(const plot_projection& projection) {
+        agg::rect_d r;
+        bounding_box(&r.x1, &r.y1, &r.x2, &r.y2);
+        opt_rect<double> result;
+        if (r.is_valid()) {
+            projection.include_sample(result, r.x1, r.y1);
+            projection.include_sample(result, r.x1, r.y2);
+            projection.include_sample(result, r.x2, r.y1);
+            projection.include_sample(result, r.x2, r.y2);
+        }
+        return result;
+    }
+
+    virtual bool can_fill_projected(const plot_projection&) { return true; }
 
     virtual bool affine_compose(agg::trans_affine& m) {
         return false;

@@ -15,8 +15,20 @@ text::apply_transform(const agg::trans_affine& m, double as)
 {
     double x = m_x, y = m_y;
     m.transform(&x, &y);
+    m_visible = true;
     m_matrix.tx = x;
     m_matrix.ty = round(y);
+}
+
+bool text::apply_projection(const plot_projection& projection)
+{
+    double x = m_x, y = m_y;
+    m_visible = projection.transform(&x, &y);
+    if (m_visible) {
+        m_matrix.tx = x;
+        m_matrix.ty = round(y);
+    }
+    return true;
 }
 
 void
@@ -35,7 +47,7 @@ text::write_svg(int id, agg::rgba8 c, double h)
     str s;
 
     const str& content = m_text_label.text();
-    if (str_is_null(&content))
+    if (!m_visible || str_is_null(&content))
         return s;
 
     str style;

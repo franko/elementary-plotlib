@@ -332,6 +332,8 @@ public:
     void SetYAxisTitle(const char *axis_title);
     void SetClipMode(bool flag);
     void SetLimits(float x1, float y1, float x2, float y2);
+    // Base-10 log scaling. Returns false if existing explicit limits are incompatible.
+    bool SetAxisLogarithmic(Axis axis, bool logarithmic = true);
     void SetAxisLabelsAngle(const Axis& axis, float angle);
     void EnableLabelFormat(const Axis& axis, const char *fmt);
     void CommitPendingDraw();

@@ -3,6 +3,7 @@
 #include "sg_path.h"
 
 #include <algorithm>
+#include <cstdio>
 
 namespace graphics {
 namespace {
@@ -25,6 +26,32 @@ void add_tick(agg::path_storage& path, bool horizontal, double position,
 
 } // namespace
 
+void axis::get_limits(double low, double high, double& x1, double& x2) const
+{
+    if (!logarithmic) {
+        x1 = active && pad_units ? u.mark_value(u.begin()) : low;
+        x2 = active && pad_units ? u.mark_value(u.end()) : high;
+        return;
+    }
+    x1 = 0.0;
+    x2 = 1.0;
+    if (!(low > 0) || !(high >= low) || !std::isfinite(high)) {
+        return;
+    }
+    x1 = std::log10(low);
+    x2 = std::log10(high);
+    if (x1 == x2) {
+        x1 -= 0.5;
+        x2 += 0.5;
+    }
+    if (active && pad_units) {
+        x1 = std::floor(x1);
+        x2 = std::ceil(x2);
+    }
+    x1 = std::max(x1, std::log10(std::numeric_limits<double>::denorm_min()));
+    x2 = std::min(x2, std::log10(std::numeric_limits<double>::max()));
+}
+
 axis_layout axis::prepare(const agg::trans_affine& m, double label_size,
                           const units* view_units) const
 {
@@ -43,6 +70,8 @@ axis_layout axis::prepare(const agg::trans_affine& m, double label_size,
     } else if (use_categories) {
         category_map::iterator labels(categories);
         prepare_ticks(layout, marks, labels, m, label_size);
+    } else if (logarithmic) {
+        prepare_log_ticks(layout, marks, m, label_size);
     } else {
         units_iterator labels(view_units ? *view_units : u, format_tag, label_format());
         prepare_ticks(layout, marks, labels, m, label_size);
@@ -59,6 +88,80 @@ axis_layout axis::prepare(const agg::trans_affine& m, double label_size,
     return layout;
 }
 
+double axis::tick_position(double value, const agg::trans_affine& m) const
+{
+    if (logarithmic) {
+        if (!(value > 0)) {
+            return std::numeric_limits<double>::quiet_NaN();
+        }
+        value = std::log10(value);
+    }
+    return dir == x_axis ? value * m.sx + m.tx : value * m.sy + m.ty;
+}
+
+void axis::add_tick_label(axis_layout::label_row& row, double position, const char* label,
+                          double label_size) const
+{
+    const bool horizontal = dir == x_axis;
+    auto value = std::make_unique<text>(label, label_size, labels_hjustif(), labels_vjustif());
+    value->angle(labels_angle());
+    value->set_point(horizontal ? 0.0 : -label_offset, horizontal ? -label_offset : 0.0);
+    agg::rect_d bounds;
+    if (value->ink_bounds(bounds)) {
+        row.push_back({position, -label_offset, bounds, std::move(value)});
+    }
+}
+
+void axis::prepare_log_ticks(axis_layout& layout, agg::path_storage& marks,
+                             const agg::trans_affine& m, double label_size) const
+{
+    const bool horizontal = dir == x_axis;
+    const double scale = horizontal ? m.sx : m.sy;
+    const double offset = horizontal ? m.tx : m.ty;
+    const double low = -offset / scale, high = (1.0 - offset) / scale;
+    // At sub-decade zoom levels, label useful values even when no power of ten is visible.
+    units narrow;
+    if (high - low < 1.0 && narrow.try_set(axis_scales::from_log(low), axis_scales::from_log(high))) {
+        units_iterator labels(narrow, format_tag, label_format());
+        prepare_ticks(layout, marks, labels, m, label_size);
+        return;
+    }
+
+    auto& row = layout.m_rows.emplace_back();
+    const int stride = std::max(1, int(std::ceil((high - low) / 12.0)));
+    for (int decade = int(std::floor(low)); decade <= int(std::ceil(high)); ++decade) {
+        if (decade % stride != 0) {
+            continue;
+        }
+        const double position = decade * scale + offset;
+        if (on_axis(position)) {
+            add_tick(marks, horizontal, position, 0.0, -mark_length);
+            layout.m_mark_depth = mark_length;
+            char label[32];
+            const double value = axis_scales::from_log(decade);
+            if (format_tag == units::format_float && std::isfinite(value) && value > 0) {
+                std::snprintf(label, sizeof(label), label_format(), value);
+            } else if (format_tag == units::format_int && value > 0 && value <= std::numeric_limits<int>::max()) {
+                std::snprintf(label, sizeof(label), label_format(), int(value));
+            } else if (decade >= -3 && decade <= 4) {
+                std::snprintf(label, sizeof(label), "%g", value);
+            } else {
+                std::snprintf(label, sizeof(label), "1e%d", decade);
+            }
+            add_tick_label(row, position, label, label_size);
+        }
+        if (high - low <= 4.0) {
+            for (int multiple = 2; multiple <= 9; ++multiple) {
+                const double minor = (decade + std::log10(multiple)) * scale + offset;
+                if (on_axis(minor)) {
+                    add_tick(marks, horizontal, minor, 0.0, -mark_length * 0.55);
+                    layout.m_mark_depth = std::max(layout.m_mark_depth, mark_length * 0.55);
+                }
+            }
+        }
+    }
+}
+
 void axis::prepare_ticks(axis_layout& layout, agg::path_storage& marks,
                          label_iterator& labels, const agg::trans_affine& m,
                          double label_size) const
@@ -68,25 +171,14 @@ void axis::prepare_ticks(axis_layout& layout, agg::path_storage& marks,
     double tick;
     const char* content;
     while (labels.next(tick, content)) {
-        double x = horizontal ? tick : 0.0;
-        double y = horizontal ? 0.0 : tick;
-        m.transform(&x, &y);
-        const double position = horizontal ? x : y;
+        const double position = tick_position(tick, m);
         if (!on_axis(position)) {
             continue;
         }
         add_tick(marks, horizontal, position, 0.0, -mark_length);
         layout.m_mark_depth = mark_length;
 
-        auto value = std::make_unique<text>(content, label_size, labels_hjustif(),
-                                            labels_vjustif());
-        value->angle(labels_angle());
-        value->set_point(horizontal ? 0.0 : -label_offset,
-                         horizontal ? -label_offset : 0.0);
-        agg::rect_d bounds;
-        if (value->ink_bounds(bounds)) {
-            row.push_back({position, -label_offset, bounds, std::move(value)});
-        }
+        add_tick_label(row, position, content, label_size);
     }
 }
 
@@ -94,12 +186,6 @@ void axis::prepare_factor_ticks(axis_layout& layout, agg::path_storage& marks,
                                 const agg::trans_affine& m, double label_size) const
 {
     const bool horizontal = dir == x_axis;
-    const auto position_of = [&](double tick) {
-        double x = horizontal ? tick : 0.0;
-        double y = horizontal ? 0.0 : tick;
-        m.transform(&x, &y);
-        return horizontal ? x : y;
-    };
 
     double edge = 0.0;
     for (int layer = int(m_comp_labels->size()) - 1; layer >= 0; --layer) {
@@ -112,7 +198,7 @@ void axis::prepare_factor_ticks(axis_layout& layout, agg::path_storage& marks,
         auto& row = layout.m_rows.emplace_back();
         double near = 0.0, far = 0.0;
         for (int k = 0; k < count; ++k) {
-            const double position = position_of((factor.mark(k) + factor.mark(k + 1)) / 2.0);
+            const double position = tick_position((factor.mark(k) + factor.mark(k + 1)) / 2.0, m);
             if (!on_axis(position)) {
                 continue;
             }
@@ -140,7 +226,7 @@ void axis::prepare_factor_ticks(axis_layout& layout, agg::path_storage& marks,
             }
         }
         for (int k = 0; k <= count; ++k) {
-            const double position = position_of(factor.mark(k));
+            const double position = tick_position(factor.mark(k), m);
             if (on_axis(position)) {
                 add_tick(marks, horizontal, position, edge, next_edge);
             }

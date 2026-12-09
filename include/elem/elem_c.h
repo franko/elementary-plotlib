@@ -195,6 +195,10 @@ void elem_plot_set_title(elem_plot *plot, const char *title);
 void elem_plot_set_x_axis_title(elem_plot *plot, const char *title);
 void elem_plot_set_y_axis_title(elem_plot *plot, const char *title);
 void elem_plot_set_label_angle(elem_plot *plot, int axis, float angle);
+/* Enable a base-10 log scale for elem_x_axis or elem_y_axis, or restore
+   linear scaling. Returns false for an invalid axis or incompatible explicit
+   limits. Log limits are supplied in data units and must be positive. */
+bool elem_plot_set_axis_logarithmic(elem_plot *plot, int axis, bool logarithmic);
 void elem_plot_set_limits(elem_plot *plot, float x0, float y0, float x1, float y1);
 void elem_plot_set_clip_mode(elem_plot *plot, bool flag);
 void elem_plot_enable_label_format(elem_plot *plot, int axis, const char *fmt);

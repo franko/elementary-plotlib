@@ -29,12 +29,14 @@ public:
 
     virtual void rewind(unsigned path_id)
     {
-        m_text_label.rewind(m_hjustif, m_vjustif);
+        if (m_visible) {
+            m_text_label.rewind(m_hjustif, m_vjustif);
+        }
     }
 
     virtual unsigned vertex(double* x, double* y)
     {
-        return m_text_label.vertex(x, y);
+        return m_visible ? m_text_label.vertex(x, y) : unsigned(agg::path_cmd_stop);
     }
 
     void angle(double th)
@@ -73,6 +75,7 @@ public:
 
         m_matrix.tx = m_x;
         m_matrix.ty = m_y;
+        m_visible = true;
     }
 
     void hjustif(double hj) {
@@ -83,6 +86,7 @@ public:
     }
 
     virtual void apply_transform(const agg::trans_affine& m, double as);
+    bool apply_projection(const plot_projection& projection) override;
     virtual void bounding_box(double *x1, double *y1, double *x2, double *y2);
 
     virtual str write_svg(int id, agg::rgba8 c, double h);
@@ -94,7 +98,11 @@ public:
         new_object->m_x = m_x;
         new_object->m_y = m_y;
         new_object->m_angle = m_angle;
+        new_object->m_visible = m_visible;
         return new_object;
     }
+
+private:
+    bool m_visible = true;
 };
 }

@@ -72,6 +72,20 @@ meson compile -C build plot-navigation
 ./build/samples/plot-navigation
 ```
 
+Log-scale example
+---
+
+[`plot-log-scales`](samples/plot-log-scales.cpp) sweeps a series RLC low-pass
+filter from 100 Hz to 1 MHz. It compares a resonant 10 ohm circuit with a more
+heavily damped 47 ohm circuit, showing voltage gain on log-log axes and phase
+on a semilog axis. The dashed vertical line marks the 5.03 kHz LC natural
+frequency. Both panels support pan and zoom.
+
+```sh
+meson compile -C build plot-log-scales
+./build/samples/plot-log-scales
+```
+
 Animation
 ---
 

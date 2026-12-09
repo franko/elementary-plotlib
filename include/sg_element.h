@@ -63,33 +63,69 @@ public:
         return transform_bounds(r, local_to_parent);
     }
 
-    void draw(virtual_canvas& canvas, const agg::trans_affine& parent_to_screen,
+    opt_rect<double> log_data_bounds(const plot_projection& projection) const override {
+        return object->model_bounds(projection.placed(local_to_parent));
+    }
+
+    void draw(virtual_canvas& canvas, const plot_projection& projection,
               opt_rect<double>* painted_bounds = nullptr) override
     {
-        // AGG multiplication applies the left transform first.
-        agg::trans_affine m = local_to_parent;
-        m.multiply(parent_to_screen);
-        object->apply_transform(m, approximation_scale_of(m));
+        const auto effective = projection.placed(local_to_parent);
+        if (!effective.scales.logarithmic()) {
+            object->apply_transform(effective.to_screen, approximation_scale_of(effective.to_screen));
+            paint(canvas, *object, true, painted_bounds);
+        } else if (object->apply_projection(effective)) {
+            const bool fill = !(flags & graphics::property::fill) ||
+                              !color_alpha_not_zero(fill_color) || object->can_fill_projected(effective);
+            paint(canvas, *object, fill, painted_bounds);
+        } else {
+            object->apply_transform({}, 1.0);
+            projected_geometry geometry(*object, effective);
+            paint(canvas, geometry, true, painted_bounds);
+        }
+    }
+
+private:
+    // Generic vertex sources can be projected as geometry. Sources that place
+    // pixel-sized symbols or generate dashes handle projection themselves.
+    class projected_geometry : public elem_object {
+    public:
+        projected_geometry(elem_object& source, const plot_projection& projection) : m_path(source) {
+            m_path.set_projection(projection);
+        }
+        void rewind(unsigned id) override { m_path.rewind(id); }
+        unsigned vertex(double* x, double* y) override { return m_path.vertex(x, y); }
+        void apply_transform(const agg::trans_affine&, double) override {}
+        void bounding_box(double* x1, double* y1, double* x2, double* y2) override {
+            agg::bounding_rect_single(m_path, 0, x1, y1, x2, y2);
+        }
+        elem_object* copy() const override { throw std::logic_error("temporary projected geometry"); }
+    private:
+        projected_path<elem_object> m_path;
+    };
+
+    void paint(virtual_canvas& canvas, elem_object& geometry, bool fill,
+               opt_rect<double>* painted_bounds) {
         if (painted_bounds) {
             painted_bounds->clear();
         }
-        const bool has_fill = (flags & graphics::property::fill) && color_alpha_not_zero(fill_color);
+        const bool has_fill = fill && (flags & graphics::property::fill) && color_alpha_not_zero(fill_color);
         const bool has_stroke = stroke_width > 0.0 && (flags & graphics::property::stroke) && color_alpha_not_zero(stroke_color);
         const bool crisp = (flags & graphics::property::crisp);
         const bool outline = (flags & graphics::property::outline) && color_alpha_not_zero(stroke_color);
         if (has_fill) {
             if (crisp) {
-                canvas.draw_noaa(*object, fill_color);
+                canvas.draw_noaa(geometry, fill_color);
             } else {
-                canvas.draw(*object, fill_color);
+                canvas.draw(geometry, fill_color);
             }
-            include_painted_bounds(*object, painted_bounds);
+            include_painted_bounds(geometry, painted_bounds);
         }
         if (outline) {
-            canvas.draw_outline_noaa(*object, stroke_color);
-            include_painted_bounds(*object, painted_bounds, 1.0);
+            canvas.draw_outline_noaa(geometry, stroke_color);
+            include_painted_bounds(geometry, painted_bounds, 1.0);
         } else if (has_stroke) {
-            graphics::transform::stroke_a stobj(object.get());
+            graphics::transform::stroke_a stobj(&geometry);
             stobj.width(double(stroke_width));
             stobj.self().line_cap(agg::round_cap);
             if (crisp) {
@@ -101,7 +137,6 @@ public:
         }
     }
 
-private:
     static void include_painted_bounds(elem_object& geometry, opt_rect<double>* bounds,
                                        double padding = 0.0) {
         if (!bounds) {

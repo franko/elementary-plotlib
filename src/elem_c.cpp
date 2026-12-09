@@ -277,10 +277,26 @@ void elem_plot_clear_layer(elem_plot *plot) {
     plot_update_windows_and_commit(plot);
 }
 
+bool elem_plot_set_axis_logarithmic(elem_plot *plot, int axis, bool logarithmic) {
+    if (!plot || (axis != elem_x_axis && axis != elem_y_axis)) {
+        return false;
+    }
+    {
+        graphics::plot::drawing_context dc(*plot);
+        if (!plot->set_axis_logarithmic(axis == elem_x_axis ? graphics::x_axis : graphics::y_axis, logarithmic)) {
+            return false;
+        }
+    }
+    plot_update_windows_and_commit(plot);
+    return true;
+}
+
 void elem_plot_set_limits(elem_plot *plot, float x1, float y1, float x2, float y2) {
     {
         graphics::plot::drawing_context dc(*plot);
-        plot->set_limits(agg::rect_d(x1, y1, x2, y2));
+        if (!plot->set_limits(agg::rect_d(x1, y1, x2, y2))) {
+            return;
+        }
     }
     plot_update_windows_and_commit(plot);
 }

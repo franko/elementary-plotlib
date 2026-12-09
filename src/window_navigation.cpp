@@ -10,7 +10,7 @@ namespace {
 bool usable(const plot_render_info& info)
 {
     const auto& m = info.data_to_screen;
-    return plot::valid_view(info.visible_bounds) && m.sx > 0 && m.sy > 0 &&
+    return plot::valid_view(info.visible_bounds, info.scales) && m.sx > 0 && m.sy > 0 &&
            std::isfinite(m.sx) && std::isfinite(m.sy) &&
            std::isfinite(m.tx) && std::isfinite(m.ty);
 }
@@ -18,7 +18,7 @@ bool usable(const plot_render_info& info)
 agg::point_d data_point(const plot_render_info& info, double x, double y)
 {
     const auto& m = info.data_to_screen;
-    return {(x - m.tx) / m.sx, (y - m.ty) / m.sy};
+    return info.scales.inverse({(x - m.tx) / m.sx, (y - m.ty) / m.sy});
 }
 
 bool same_view(const agg::rect_d& a, const agg::rect_d& b)
@@ -150,13 +150,13 @@ void window_navigation::motion(double x, double y)
         return;
     }
     const auto& info = d.slot.rendered;
-    const auto& initial = info.visible_bounds;
+    const auto& initial = info.axis_bounds;
     const double dx = (x - d.start.x) / info.data_to_screen.sx;
     const double dy = (y - d.start.y) / info.data_to_screen.sy;
-    const agg::rect_d moved(initial.x1 - dx, initial.y1 - dy,
-                            initial.x2 - dx, initial.y2 - dy);
-    if (plot::valid_view(moved)) {
-        const view next = same_view(moved, initial) ? d.slot.view : view(moved);
+    const auto moved = info.scales.inverse_bounds({initial.x1 - dx, initial.y1 - dy,
+                                                   initial.x2 - dx, initial.y2 - dy});
+    if (plot::valid_view(moved, info.scales)) {
+        const view next = dx == 0 && dy == 0 ? d.slot.view : view(moved);
         if (m_surface.set_navigation_view(d.slot.id, next)) {
             d.current = next;
         }
@@ -193,7 +193,7 @@ void window_navigation::release(double x, double y)
         const auto lower = data_point(d.slot.rendered, selection->x1, selection->y1);
         const auto upper = data_point(d.slot.rendered, selection->x2, selection->y2);
         const agg::rect_d target(lower.x, lower.y, upper.x, upper.y);
-        if (plot::valid_view(target) && !same_view(target, d.slot.rendered.visible_bounds) &&
+        if (plot::valid_view(target, d.slot.rendered.scales) && !same_view(target, d.slot.rendered.visible_bounds) &&
             m_surface.set_navigation_view(d.slot.id, target)) {
             record({d.slot.id, d.slot.view, target});
         }
@@ -225,15 +225,16 @@ void window_navigation::wheel(double x, double y, double steps)
         return;
     }
     const auto& area = slot->rendered.active_area;
-    const auto bounds = slot->view.value_or(slot->rendered.visible_bounds);
+    const auto mapping = slot->rendered.scales;
+    const auto bounds = slot->view ? mapping.forward_bounds(*slot->view) : slot->rendered.axis_bounds;
     // A previous wheel event may still be waiting for the next frame.
     // Use the pointer fraction of the displayed area with the latest bounds.
     const double ax = bounds.x1 + (x - area.tx) / area.sx * (bounds.x2 - bounds.x1);
     const double ay = bounds.y1 + (y - area.ty) / area.sy * (bounds.y2 - bounds.y1);
     const double scale = std::pow(1.2, -std::clamp(steps, -8.0, 8.0));
-    const agg::rect_d target(ax + scale * (bounds.x1 - ax), ay + scale * (bounds.y1 - ay),
-                             ax + scale * (bounds.x2 - ax), ay + scale * (bounds.y2 - ay));
-    if (!plot::valid_view(target) || !m_surface.set_navigation_view(slot->id, target)) {
+    const auto target = mapping.inverse_bounds({ax + scale * (bounds.x1 - ax), ay + scale * (bounds.y1 - ay),
+                                                ax + scale * (bounds.x2 - ax), ay + scale * (bounds.y2 - ay)});
+    if (!plot::valid_view(target, mapping) || !m_surface.set_navigation_view(slot->id, target)) {
         return;
     }
     const auto now = clock::now();
@@ -251,7 +252,10 @@ std::optional<agg::point_d> window_navigation::coordinates(double x, double y) c
 {
     const auto slot = m_surface.navigation_hit(x, y);
     if (slot && usable(slot->rendered)) {
-        return data_point(slot->rendered, x, y);
+        const auto p = data_point(slot->rendered, x, y);
+        if (slot->rendered.scales.accepts(p.x, p.y)) {
+            return p;
+        }
     }
     return std::nullopt;
 }

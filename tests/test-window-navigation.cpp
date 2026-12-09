@@ -207,6 +207,42 @@ void check_deep_zoom()
             "deep zoom did not clip the outline before rasterizing it");
 }
 
+void check_log_navigation()
+{
+    elem_plot plot(0);
+    require(plot.set_axis_logarithmic(graphics::x_axis, true) && plot.set_limits({1, 0, 100, 10}),
+            "could not configure a semilog view");
+    recording_window window;
+    graphics::window_surface surface(".");
+    graphics::window_navigation navigation(surface);
+    surface.attach_window(&window);
+    surface.attach(&plot, "");
+    navigation.enable(true);
+    require(surface.resize(600, 400, 600, 400), "could not create log navigation buffer");
+    surface.render();
+    const auto slot = surface.navigation_hit(300, 200);
+    require(bool(slot), "could not hit the log plot");
+    const auto& area = slot->rendered.active_area;
+    const double x = area.tx + area.sx / 2, y = area.ty + area.sy / 2;
+    const auto initial = navigation.coordinates(x, y);
+    require(initial && near(initial->x, 10) && near(initial->y, 5),
+            "log cursor coordinates were not reported in data units");
+
+    navigation.wheel(x, y, 1);
+    require(navigation.redraw(), "wheel did not zoom the log view");
+    const auto zoom = surface.navigation_hit(x, y)->rendered.visible_bounds;
+    require(zoom.x1 > 1 && zoom.x2 < 100 && near(zoom.x1 * zoom.x2, 100),
+            "log zoom did not preserve the geometric midpoint");
+
+    navigation.execute(navigation_command::pan);
+    require(navigation.press(x, y), "could not start a pan in the log view");
+    navigation.release(x + area.sx / 4, y);
+    require(navigation.redraw(), "pan did not move the log view");
+    const auto moved = surface.navigation_hit(x, y)->rendered.visible_bounds;
+    require(moved.x1 < zoom.x1 && near(moved.x1 / zoom.x1, moved.x2 / zoom.x2),
+            "log pan did not multiply both limits by the same factor");
+}
+
 void check_partial_region_copy()
 {
     constexpr int width = 8, height = 4;
@@ -375,6 +411,7 @@ int main()
             !graphics::plot::valid_view({0, 0, INFINITY, 1}),
             "unsafe ranges were accepted for rendering");
     check_deep_zoom();
+    check_log_navigation();
     check_partial_region_copy();
     check_queue_progress();
 }

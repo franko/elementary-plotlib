@@ -93,6 +93,10 @@ void window_surface::render_slot(plot::drawing_context& dc, plot_ref& ref, const
     m_canvas->reset_clipping();
     m_canvas->clear_logical_area(area);
     auto& p = *ref.plot_ptr;
+    if (ref.view && !plot::valid_view(*ref.view, p.scales())) {
+        ref.view.reset();
+        ref.fixed_area.reset();
+    }
     const plot_view view{ref.view ? &*ref.view : nullptr,
                          ref.fixed_area ? &*ref.fixed_area : nullptr, m_navigation_enabled};
     p.draw(dc, *m_canvas, area, &ref.rendered, view);
@@ -277,6 +281,9 @@ bool window_surface::set_navigation_view(uint64_t id, const std::optional<agg::r
     std::lock_guard<std::mutex> lock(m_slots_mutex);
     for (auto& ref : m_plots) {
         if (ref.plot_ptr && ref.id == id && !same_view(ref.view, view)) {
+            if (view && !plot::valid_view(*view, ref.rendered.scales)) {
+                return false;
+            }
             if (!view) {
                 ref.fixed_area.reset();
             } else if (!ref.fixed_area && plot_layout::is_area_defined(ref.rendered.active_area)) {

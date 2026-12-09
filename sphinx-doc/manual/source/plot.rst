@@ -80,6 +80,22 @@ Plot
 
     Explicitly set the plotting limits, along the two axis.
     If the plot is in auto limits mode the limits will be changed when adding new objects.
+    Limits are always specified in data units. A request with nonpositive, nonfinite,
+    or unordered limits on a logarithmic axis is ignored.
+
+  .. cpp:function:: bool SetAxisLogarithmic(Axis axis, bool logarithmic = true)
+
+    Set ``xAxis`` or ``yAxis`` to a base-10 log scale. Pass ``false`` to restore
+    linear scaling. Enable both axes for a log-log plot. Returns ``false`` if
+    the axis is invalid or its existing explicit limits are incompatible with
+    log scaling.
+
+    Paths connect the projected samples with straight lines. Nonfinite samples
+    and samples with nonpositive coordinates on a log axis break the line and
+    do not contribute to automatic limits. A path with invalid samples is not
+    filled. Bézier paths are flattened in model space before projection, so
+    their appearance is approximate on a log axis. Axis labels and navigation
+    coordinates remain in data units.
 
   .. cpp:function:: void SetAxisLabelsAngle(const Axis& axis, float angle)
 

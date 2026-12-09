@@ -69,12 +69,16 @@ unsigned conv_simple_marker<MarkerLocator, MarkerShapes>::vertex(double* x, doub
             m_status = markers;
 
         case markers:
-            if(is_stop(m_marker_locator->vertex(&m_x1, &m_y1)))
+            do
             {
-                cmd = path_cmd_stop;
+                cmd = m_marker_locator->vertex(&m_x1, &m_y1);
+            } while (!is_stop(cmd) && !is_vertex(cmd));
+            if(is_stop(cmd))
+            {
                 m_status = stop;
                 break;
             }
+            cmd = path_cmd_move_to;
             m_marker_shapes->rewind(0);
             m_status = polygon;
 

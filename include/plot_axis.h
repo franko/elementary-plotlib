@@ -57,6 +57,7 @@ public:
     bool active;
     bool use_categories;
     bool pad_units;
+    bool logarithmic = false;
     category_map categories;
     units::format_e format_tag;
 
@@ -113,23 +114,17 @@ public:
         return m_labels_vjustif;
     }
 
-    void get_limits(const double xin1, const double xin2, double& x1, double& x2) const {
-        if (active && pad_units) {
-            int ixi, ixs;
-            double xd;
-            u.limits(ixi, ixs, xd);
-            x1 = ixi * xd;
-            x2 = ixs * xd;
-        } else {
-            x1 = xin1;
-            x2 = xin2;
-        }
-    }
+    void get_limits(double xin1, double xin2, double& x1, double& x2) const;
 
     axis_layout prepare(const agg::trans_affine& m, double label_size,
                         const units* view_units = nullptr) const;
 
 private:
+    double tick_position(double value, const agg::trans_affine& m) const;
+    void add_tick_label(axis_layout::label_row& row, double position, const char* label,
+                        double label_size) const;
+    void prepare_log_ticks(axis_layout& layout, agg::path_storage& marks,
+                           const agg::trans_affine& m, double label_size) const;
     void prepare_ticks(axis_layout& layout, agg::path_storage& marks,
                        label_iterator& labels, const agg::trans_affine& m,
                        double label_size) const;

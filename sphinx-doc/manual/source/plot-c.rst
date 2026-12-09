@@ -68,6 +68,16 @@ Legend Locations
   .. c:function:: void elem_plot_set_limits(elem_plot *plot, float x0, float y0, float x1, float y1)
 
     Explicitly set the plotting limits, along the two axis. Attention if the plot is in auto limits the limits will be changed when adding new objects.
+    Limits are always specified in data units. A request with nonpositive, nonfinite,
+    or unordered limits on a logarithmic axis is ignored.
+
+  .. c:function:: bool elem_plot_set_axis_logarithmic(elem_plot *plot, int axis, bool logarithmic)
+
+    Enable base-10 log scaling for ``elem_x_axis`` or ``elem_y_axis``. Pass
+    ``false`` to restore linear scaling, or enable both axes for a log-log plot.
+    Returns ``false`` for an invalid axis or incompatible existing explicit limits.
+    Lines connect the projected samples; invalid samples break lines and are
+    excluded from automatic limits. Paths with invalid samples are not filled.
 
   .. c:function:: void elem_plot_set_label_angle(elem_plot *plot, int axis, float angle)
 

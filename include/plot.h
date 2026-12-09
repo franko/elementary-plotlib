@@ -110,8 +110,11 @@ struct plot_layout {
 
 struct plot_render_info {
     agg::trans_affine active_area = agg::trans_affine_scaling(0.0);
+    // On log plots the affine takes axis coordinates (log10 on logged axes).
     agg::trans_affine data_to_screen;
+    axis_scales scales;
     agg::rect_d visible_bounds{};
+    agg::rect_d axis_bounds{};
     bool interactive_clip = false;
     unsigned layout_generation = 0;
     uint64_t content_generation = 0;
@@ -185,7 +188,8 @@ public:
             m_changes_accu(source.m_changes_accu), m_changes_pending(source.m_changes_pending),
             m_layers(1),
             m_title(source.m_title), m_x_axis(source.m_x_axis), m_y_axis(source.m_y_axis),
-            m_auto_limits(source.m_auto_limits), m_bbox_updated(source.m_bbox_updated),
+            m_auto_limits(source.m_auto_limits), m_limits_explicit(source.m_limits_explicit),
+            m_bbox_updated(source.m_bbox_updated),
             m_enlarged_layer(source.m_enlarged_layer), m_layout_dirty(source.m_layout_dirty),
             m_layout_generation(source.m_layout_generation),
             m_content_generation(source.m_content_generation),
@@ -263,8 +267,11 @@ public:
     };
 
     void update_units();
-    void set_limits(const agg::rect_d& r);
+    bool set_limits(const agg::rect_d& r);
     void unset_limits();
+    bool set_axis_logarithmic(axis_e dir, bool logarithmic);
+
+    axis_scales scales() const { return {m_x_axis.logarithmic, m_y_axis.logarithmic}; }
 
     void set_xaxis_comp_labels(ptr_list<factor_labels>* labels)
     {
@@ -403,7 +410,7 @@ public:
         draw(dc, canvas, affine_matrix(r), inf, view);
     }
 
-    static bool valid_view(const agg::rect_d& view);
+    static bool valid_view(const agg::rect_d& view, axis_scales scales = {});
 
 private:
     plot(const plot& source, const drawing_context&);
@@ -435,6 +442,7 @@ private:
     void compute_user_trans();
 
     bool fit_inside(const sg_drawable& elem) const;
+    opt_rect<double> data_bounds(const sg_drawable& elem) const;
     void check_bounding_box();
     void calc_layer_bounding_box(item_list* layer, opt_rect<double>& rect);
     void calc_bounding_box();
@@ -491,6 +499,7 @@ private:
     std::unique_ptr<legend> m_legend[plot_legend_location_count];
 
     bool m_auto_limits;
+    bool m_limits_explicit = false;
     bool m_bbox_updated;
     bool m_enlarged_layer;
     bool m_layout_dirty;
@@ -514,10 +523,11 @@ void plot::draw_queue(plot::drawing_context& dc, Canvas& _canvas, const agg::tra
 
     const bool has_damage = !inf.interactive_clip && m_changes_pending.is_defined();
     const bool repaint_inside_legends = has_drawing_queue() || has_damage;
+    const plot_projection projection(inf.data_to_screen, inf.scales);
     for (auto& d : m_drawing_queue)
     {
         opt_rect<double> painted_bounds;
-        d->draw(canvas, inf.data_to_screen, &painted_bounds);
+        d->draw(canvas, projection, &painted_bounds);
         bb.add<rect_union>(painted_bounds);
     }
     if (has_damage) {

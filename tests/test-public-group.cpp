@@ -161,6 +161,38 @@ void copy_while_rendering(bool assign) {
 }
 
 // The first drawn path element, to compare one drawing inside larger outputs.
+void log_axis_api() {
+    Plot logarithmic(Plot::Options(0));
+    logarithmic.SetLimits(0, 0, 100, 2);
+    require(!logarithmic.SetAxisLogarithmic(xAxis), "log X accepted explicit zero limits");
+    logarithmic.SetLimits(1, 0, 100, 2);
+    require(logarithmic.SetAxisLogarithmic(xAxis), "could not enable log X through C++");
+    Path data;
+    data.MoveTo(1, 0);
+    data.LineTo(10, 2);
+    data.LineTo(100, 0);
+    logarithmic.AddStroke(std::move(data), color::Blue, 2);
+
+    Plot projected(Plot::Options(0));
+    projected.SetLimits(0, 0, 2, 2);
+    Path axis_coordinates;
+    axis_coordinates.MoveTo(0, 0);
+    axis_coordinates.LineTo(1, 2);
+    axis_coordinates.LineTo(2, 0);
+    projected.AddStroke(std::move(axis_coordinates), color::Blue, 2);
+    const auto svg = to_svg(projected);
+    require(to_svg(logarithmic) == svg, "SVG did not connect projected samples directly");
+    Plot copy(logarithmic);
+    require(to_svg(copy) == svg, "plot copy lost its log scale");
+    require(copy.SetAxisLogarithmic(xAxis, false) && to_svg(copy) != svg,
+            "restoring linear scaling did not reproject stored samples");
+
+    auto c_plot = std::unique_ptr<elem_plot, decltype(&elem_plot_free)>(elem_plot_new(0), elem_plot_free);
+    require(!elem_plot_set_axis_logarithmic(c_plot.get(), -1, true) &&
+            elem_plot_set_axis_logarithmic(c_plot.get(), elem_y_axis, true),
+            "C log-axis setter did not validate its axis");
+}
+
 std::string first_path(const std::string& svg) {
     const size_t start = svg.find("<path");
     require(start != std::string::npos, "SVG contains no path element");
@@ -500,6 +532,7 @@ int main() {
         annotation_placement();
         screen_bounds();
         legend_api();
+        log_axis_api();
         ownership();
         copy_while_rendering(false);
         copy_while_rendering(true);
