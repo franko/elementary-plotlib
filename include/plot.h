@@ -133,28 +133,14 @@ class plot {
     static const unsigned max_layers = 8;
 
 protected:
-    class item_list : public sg_drawable_list
-    {
-    public:
+    struct item_list : sg_drawable_list {
         item_list() = default;
         item_list(const item_list&) = default;
-        item_list(item_list&& source) noexcept :
-            sg_drawable_list(std::move(source)), m_bbox(source.m_bbox) { }
+        item_list(item_list&&) noexcept = default;
 
-        const opt_rect<double>& bounding_box() const {
-            return m_bbox;
-        }
-
-        void set_bounding_box(const agg::rect_base<double>& r) {
-            m_bbox.set(r);
-        }
-
-        void clear_bounding_box() {
-            m_bbox.clear();
-        }
-
-    private:
-        opt_rect<double> m_bbox;
+        // An empty layer (or one with no valid samples) also has cached bounds.
+        opt_rect<double> bounds;
+        bool bounds_valid = false;
     };
 
 public:
@@ -174,7 +160,7 @@ public:
         m_clip_flag(flags & clip_region), m_need_redraw(true), m_layers(1),
         m_x_axis(x_axis, flags & show_units), m_y_axis(y_axis, flags & show_units),
         m_auto_limits(flags & auto_limits),
-        m_bbox_updated(true), m_enlarged_layer(false), m_layout_dirty(false)
+        m_bbox_updated(true), m_layout_dirty(false)
     {
         compute_user_trans();
     };
@@ -190,7 +176,7 @@ public:
             m_title(source.m_title), m_x_axis(source.m_x_axis), m_y_axis(source.m_y_axis),
             m_auto_limits(source.m_auto_limits), m_limits_explicit(source.m_limits_explicit),
             m_bbox_updated(source.m_bbox_updated),
-            m_enlarged_layer(source.m_enlarged_layer), m_layout_dirty(source.m_layout_dirty),
+            m_layout_dirty(source.m_layout_dirty),
             m_layout_generation(source.m_layout_generation),
             m_content_generation(source.m_content_generation),
             m_draw_end(source.m_draw_end),
@@ -443,10 +429,7 @@ private:
 
     bool fit_inside(const sg_drawable& elem) const;
     opt_rect<double> data_bounds(const sg_drawable& elem) const;
-    void check_bounding_box();
-    void calc_layer_bounding_box(item_list* layer, opt_rect<double>& rect);
-    void calc_bounding_box();
-    void set_opt_limits(const opt_rect<double>& r);
+    void invalidate_auto_bounds();
 
     void invalidate_layout() {
         m_layout_dirty = true;
@@ -459,23 +442,6 @@ private:
             property = new_value;
             invalidate_layout();
         }
-    }
-
-    unsigned nb_layers() const {
-        return m_layers.size();
-    }
-    item_list* get_layer(unsigned j) {
-        return &m_layers[j];
-    }
-
-    item_list* current_layer() {
-        return &m_layers.back();
-    };
-
-    item_list* parent_layer()
-    {
-        unsigned n = m_layers.size();
-        return (n > 1 ? &m_layers[n-2] : nullptr);
     }
 
     agg::trans_affine m_trans;
@@ -501,7 +467,6 @@ private:
     bool m_auto_limits;
     bool m_limits_explicit = false;
     bool m_bbox_updated;
-    bool m_enlarged_layer;
     bool m_layout_dirty;
     unsigned m_layout_generation = 0;
     uint64_t m_content_generation = 0; // Invalidates pixels after removal.

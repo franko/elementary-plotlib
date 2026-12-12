@@ -247,6 +247,37 @@ void layers() {
     require(c.live() == 0, "layer limit/clear tests leaked");
 }
 
+void layer_scales() {
+    counts c;
+    plot p(plot::auto_limits);
+    p.add(element(c, 1, {-8, 1, -2, 4}));
+    require(p.push_layer(), "base layer push failed");
+    p.add(element(c, 2, {2, -5, 6, 8}));
+    require(p.push_layer(), "second layer push failed");
+    p.add(element(c, 3, {3, 2, 10, 7}));
+    bounds(p, {-8, -5, 10, 8});
+    require(p.set_axis_logarithmic(graphics::x_axis, true), "log x failed");
+    bounds(p, {2, -5, 10, 8});
+    require(p.set_axis_logarithmic(graphics::y_axis, true), "log y failed");
+    bounds(p, {2, 2, 10, 8});
+    p.clear_current_layer();
+    bounds(p, {2, 8, 6, 8});
+    require(p.pop_layer(), "log layer pop failed");
+    require(p.set_axis_logarithmic(graphics::x_axis, false), "linear x failed");
+    bounds(p, {-8, 1, 6, 8});
+    require(p.set_axis_logarithmic(graphics::y_axis, false), "linear y failed");
+    bounds(p, {-8, -5, 6, 8});
+
+    require(p.set_limits({1, 1, 50, 50}) && p.push_layer(), "explicit limits failed");
+    require(p.set_axis_logarithmic(graphics::x_axis, true), "explicit log x failed");
+    p.clear_current_layer();
+    bounds(p, {1, 1, 50, 50});
+    p.add(element(c, 4, {10, 10, 60, 20}));
+    bounds(p, {2, -5, 60, 20});
+    require(p.pop_layer(), "explicit layer pop failed");
+    bounds(p, {2, -5, 6, 8});
+}
+
 void composites() {
     counts c;
     {
@@ -324,6 +355,7 @@ int main() {
     try {
         storage();
         layers();
+        layer_scales();
         composites();
         clone_exceptions();
     } catch (const std::exception& error) {

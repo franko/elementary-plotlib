@@ -112,7 +112,7 @@ plot::plot(const plot& source, const drawing_context&) :
     m_title(source.m_title), m_x_axis(source.m_x_axis), m_y_axis(source.m_y_axis),
     m_auto_limits(source.m_auto_limits), m_limits_explicit(source.m_limits_explicit),
     m_bbox_updated(source.m_bbox_updated),
-    m_enlarged_layer(source.m_enlarged_layer), m_layout_dirty(source.m_layout_dirty),
+    m_layout_dirty(source.m_layout_dirty),
     m_layout_generation(source.m_layout_generation),
     m_content_generation(source.m_content_generation),
     m_draw_end(source.m_draw_end)
@@ -143,19 +143,22 @@ void plot::add(std::unique_ptr<sg_drawable> elem)
         m_bbox_updated = false;
         m_limits_explicit = false;
         invalidate_layout();
-        m_enlarged_layer = true;
     }
 }
 
 void plot::push_drawing_queue()
 {
-    current_layer()->append(std::move(m_drawing_queue));
+    if (has_drawing_queue()) {
+        auto& layer = m_layers.back();
+        layer.append(std::move(m_drawing_queue));
+        layer.bounds_valid = false;
+    }
 }
 
 void plot::clear_drawing_queue()
 {
-    if (m_auto_limits && has_drawing_queue() && !(scales().logarithmic() && m_limits_explicit)) {
-        m_bbox_updated = false;
+    if (has_drawing_queue()) {
+        invalidate_auto_bounds();
     }
     m_drawing_queue.clear();
     ++m_content_generation;
@@ -585,9 +588,7 @@ bool plot::set_limits(const agg::rect_d& r)
         return false;
     }
     m_limits_explicit = true;
-    if (mapping.logarithmic()) {
-        m_bbox_updated = true;
-    }
+    m_bbox_updated = true;
     m_rect.set(r);
     update_units();
     invalidate_layout();
@@ -617,23 +618,10 @@ bool plot::set_axis_logarithmic(axis_e dir, bool logarithmic)
         }
     }
     ax.logarithmic = logarithmic;
-    if (m_auto_limits) {
-        // Log plots scan samples across all layers. Restore the linear cache
-        // if returning to linear mode, since old boxes can exclude samples.
-        if (!scales().logarithmic()) {
-            opt_rect<double> accumulated;
-            for (unsigned i = 0; i + 1 < nb_layers(); ++i) {
-                auto* layer = get_layer(i);
-                calc_layer_bounding_box(layer, accumulated);
-                if (accumulated.is_defined()) {
-                    layer->set_bounding_box(accumulated.rect());
-                } else {
-                    layer->clear_bounding_box();
-                }
-            }
-        }
-        m_bbox_updated = m_limits_explicit;
+    for (auto& layer : m_layers) {
+        layer.bounds_valid = false;
     }
+    m_bbox_updated = m_limits_explicit;
     update_units();
     invalidate_layout();
     return true;
@@ -653,14 +641,6 @@ bool plot::push_layer()
         return false;
     }
 
-    if (m_auto_limits) {
-        if (m_rect.is_defined()) {
-            parent_layer()->set_bounding_box(m_rect.rect());
-        }
-        m_bbox_updated = true;
-        m_enlarged_layer = false;
-    }
-
     return true;
 }
 
@@ -674,65 +654,36 @@ bool plot::pop_layer()
     clear_drawing_queue();
     invalidate_layout();
 
-    if (m_auto_limits) {
-        if (scales().logarithmic() ? !m_limits_explicit : m_enlarged_layer)
-            m_bbox_updated = false;
-        m_enlarged_layer = true;
-    }
-
+    m_bbox_updated = m_limits_explicit;
     return true;
 }
 
-void plot::set_opt_limits(const opt_rect<double>& r) {
-    if (r.is_defined()) {
-        m_limits_explicit = false;
-        m_rect = r;
-        update_units();
+void plot::invalidate_auto_bounds()
+{
+    if (m_auto_limits && !m_limits_explicit && m_bbox_updated) {
+        m_bbox_updated = false;
         invalidate_layout();
-    } else {
-        unset_limits();
     }
 }
 
 void plot::clear_current_layer()
 {
-    item_list* current = current_layer();
     clear_drawing_queue();
-    current->clear();
+    auto& layer = m_layers.back();
+    layer.clear();
+    layer.bounds_valid = false;
     m_changes_pending = m_changes_accu;
     m_changes_accu.clear();
-
-    if (m_auto_limits) {
-        if (scales().logarithmic()) {
-            m_bbox_updated = m_limits_explicit;
-            if (!m_limits_explicit) {
-                invalidate_layout();
-            }
-        } else {
-            if (m_enlarged_layer) {
-                item_list* parent = parent_layer();
-                if (parent) {
-                    set_opt_limits(parent->bounding_box());
-                } else {
-                    unset_limits();
-                }
-            }
-            m_bbox_updated = true;
-        }
-        m_enlarged_layer = false;
-    }
+    invalidate_auto_bounds();
 }
 
 void plot::replace_current_layer(sg_drawable_list drawing)
 {
     clear_current_layer();
-    auto& layer = *current_layer();
-    static_cast<sg_drawable_list&>(layer) = std::move(drawing);
-    layer.clear_bounding_box();
+    static_cast<sg_drawable_list&>(m_layers.back()) = std::move(drawing);
     if (m_auto_limits) {
-        m_bbox_updated = false;
-        m_enlarged_layer = true;
-        invalidate_layout();
+        m_limits_explicit = false;
+        invalidate_auto_bounds();
     }
 }
 
@@ -763,47 +714,27 @@ opt_rect<double> plot::data_bounds(const sg_drawable& elem) const
     return mapping.logarithmic() ? elem.log_data_bounds(plot_projection({}, mapping)) : elem.data_bounds();
 }
 
-void plot::calc_layer_bounding_box(plot::item_list* layer, opt_rect<double>& rect)
-{
-    for (const auto& d : *layer) {
-        rect.add<rect_union>(data_bounds(*d));
-    }
-}
-
-void plot::calc_bounding_box()
-{
-    opt_rect<double> box;
-    unsigned n = nb_layers();
-    for (unsigned j = 0; j < n-1; j++) {
-        if (scales().logarithmic()) {
-            calc_layer_bounding_box(get_layer(j), box);
-        } else {
-            box.add<rect_union>(get_layer(j)->bounding_box());
-        }
-    }
-
-    calc_layer_bounding_box(get_layer(n-1), box);
-    for (const auto& d : m_drawing_queue)
-    {
-        box.add<rect_union>(data_bounds(*d));
-    }
-
-    m_rect = box;
-    m_limits_explicit = false;
-}
-
-void plot::check_bounding_box()
-{
-    calc_bounding_box();
-    update_units();
-    m_bbox_updated = true;
-}
-
 void plot::before_draw()
 {
-    if (m_auto_limits && !m_bbox_updated) {
-        check_bounding_box();
+    if (!m_auto_limits || m_bbox_updated) return;
+
+    opt_rect<double> box;
+    for (auto& layer : m_layers) {
+        if (!layer.bounds_valid) {
+            layer.bounds.clear();
+            for (const auto& d : layer) {
+                layer.bounds.add<rect_union>(data_bounds(*d));
+            }
+            layer.bounds_valid = true;
+        }
+        box.add<rect_union>(layer.bounds);
     }
+    for (const auto& d : m_drawing_queue) {
+        box.add<rect_union>(data_bounds(*d));
+    }
+    m_rect = box;
+    update_units();
+    m_bbox_updated = true;
 }
 
 } /* namespace graphics */
