@@ -1,5 +1,6 @@
 
-foreach name : ['drawable', 'geometry-copy', 'plot-storage', 'group', 'legend', 'plot-typography', 'window-navigation', 'image-buffer']
+foreach name : ['drawable', 'geometry-copy', 'plot-storage', 'group', 'legend', 'plot-typography',
+                'plot-log-curve', 'window-navigation', 'image-buffer']
     regression = executable('test-' + name, 'test-' + name + '.cpp',
         dependencies: libelem_dep,
         cpp_args: libelem_cflags)

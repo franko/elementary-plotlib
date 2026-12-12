@@ -28,7 +28,7 @@ public:
         return path_base_scaling::apply_projection(projection);
     }
 
-    bool can_fill_projected(const plot_projection&) override { return true; }
+    bool can_fill_projected() override { return true; }
 
     void rewind(unsigned path_id) override {
         m_marker_conv.rewind(path_id);

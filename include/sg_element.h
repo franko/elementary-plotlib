@@ -76,7 +76,7 @@ public:
             paint(canvas, *object, true, painted_bounds);
         } else if (object->apply_projection(effective)) {
             const bool fill = !(flags & graphics::property::fill) ||
-                              !color_alpha_not_zero(fill_color) || object->can_fill_projected(effective);
+                              !color_alpha_not_zero(fill_color) || object->can_fill_projected();
             paint(canvas, *object, fill, painted_bounds);
         } else {
             object->apply_transform({}, 1.0);

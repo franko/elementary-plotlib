@@ -93,8 +93,13 @@ Plot
     Paths connect the projected samples with straight lines. Nonfinite samples
     and samples with nonpositive coordinates on a log axis break the line and
     do not contribute to automatic limits. A path with invalid samples is not
-    filled. Bézier paths are flattened in model space before projection, so
-    their appearance is approximate on a log axis. Axis labels and navigation
+    filled. For Bézier paths, group placement is applied first, then the
+    anchors and controls are projected and the resulting curve is flattened
+    at screen resolution. This differs from projecting a curve defined in data
+    space. A segment with an invalid anchor or control is skipped and breaks
+    the contour; valid strokes resume at the next valid endpoint. A broken
+    Bézier path is not filled. Automatic limits include valid anchors and the
+    controls of accepted segments in data units. Axis labels and navigation
     coordinates remain in data units.
 
   .. cpp:function:: void SetAxisLabelsAngle(const Axis& axis, float angle)

@@ -66,21 +66,31 @@ struct plot_projection {
 
     bool transform(double* x, double* y) const {
         if (scales.logarithmic()) {
-            to_data.transform(x, y);
-            if (!scales.accepts(*x, *y)) {
+            if (!to_valid_data(x, y)) {
                 return false;
             }
-            const auto p = scales.forward({*x, *y});
-            *x = p.x;
-            *y = p.y;
+            return data_to_screen(x, y);
         }
         to_screen.transform(x, y);
         return std::isfinite(*x) && std::isfinite(*y);
     }
 
+    bool to_valid_data(double* x, double* y) const {
+        to_data.transform(x, y);
+        return scales.accepts(*x, *y);
+    }
+
+    // The caller has already validated and placed the point in data units.
+    bool data_to_screen(double* x, double* y) const {
+        const auto p = scales.forward({*x, *y});
+        *x = p.x;
+        *y = p.y;
+        to_screen.transform(x, y);
+        return std::isfinite(*x) && std::isfinite(*y);
+    }
+
     bool include_sample(opt_rect<double>& bounds, double x, double y) const {
-        to_data.transform(&x, &y);
-        if (!scales.accepts(x, y)) {
+        if (!to_valid_data(&x, &y)) {
             return false;
         }
         bounds.add<rect_union>(agg::rect_d(x, y, x, y));

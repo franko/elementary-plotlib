@@ -116,9 +116,9 @@ public:
         return m_path_scaling.vertex(x, y);
     }
 
-    bool can_fill_projected(const plot_projection& projection) override {
+    bool can_fill_projected() override {
         bool complete = true;
-        sample_bounds(m_path, projection, &complete);
+        sample_bounds(m_path, m_projection, &complete);
         return complete;
     }
 

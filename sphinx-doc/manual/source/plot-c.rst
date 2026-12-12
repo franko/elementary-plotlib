@@ -78,6 +78,12 @@ Legend Locations
     Returns ``false`` for an invalid axis or incompatible existing explicit limits.
     Lines connect the projected samples; invalid samples break lines and are
     excluded from automatic limits. Paths with invalid samples are not filled.
+    For Bézier paths, group placement precedes
+    projection of the anchors and controls, and the resulting curve is flattened
+    at screen resolution. This differs from projecting a curve defined in data
+    space. Invalid anchors or controls break the contour and suppress fill;
+    valid strokes resume at the next valid endpoint. Automatic limits include
+    valid anchors and controls of accepted segments in data units.
 
   .. c:function:: void elem_plot_set_label_angle(elem_plot *plot, int axis, float angle)
 

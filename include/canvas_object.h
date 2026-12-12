@@ -89,7 +89,7 @@ public:
         return result;
     }
 
-    virtual bool can_fill_projected(const plot_projection&) { return true; }
+    virtual bool can_fill_projected() { return true; }
 
     virtual bool affine_compose(agg::trans_affine& m) {
         return false;
