@@ -10,22 +10,17 @@ public:
         m_size(size), m_scale(m_size), m_symbol(sym) {
         // we need to apply the scale transform here to ensure that
         // any call to bounding_box have the correct informations about
-        // the symbol size, even if it is called before apply_transform
-        m_symbol->apply_transform(m_scale, 1.0);
+        // the symbol size, even if it is called before apply_projection
+        m_symbol->apply_projection(m_scale, 1.0);
     }
 
     ~elem_markers() override {
         delete m_symbol;
     }
 
-    void apply_transform(const agg::trans_affine& m, double as) override {
-        path_base_scaling::apply_transform(m, as);
-        m_symbol->apply_transform(m_scale, as);
-    }
-
-    bool apply_projection(const plot_projection& projection) override {
-        m_symbol->apply_transform(m_scale, 1.0);
-        return path_base_scaling::apply_projection(projection);
+    void apply_projection(const plot_projection& projection, double as = 1.0) override {
+        path_base_scaling::apply_projection(projection);
+        m_symbol->apply_projection(m_scale, as);
     }
 
     bool can_fill_projected() override { return true; }
@@ -47,7 +42,7 @@ public:
     }
 
     str write_svg(int id, agg::rgba8 c, double h) override {
-        if (m_projection.scales.logarithmic()) {
+        if (m_path_scaling.projection().scales.logarithmic()) {
             return elem_object::write_svg(id, c, h);
         }
         str marker_id;
@@ -76,7 +71,7 @@ private:
     elem_markers(const elem_markers& source, elem_object* sym) : elem_path(),
         m_marker_conv(m_path_scaling, sym ? *sym : throw std::invalid_argument("marker symbol must not be empty")),
         m_size(source.m_size), m_scale(source.m_scale), m_symbol(sym) {
-        path_base_scaling::apply_projection(source.m_projection);
+        path_base_scaling::apply_projection(source.m_path_scaling.projection());
     }
 
     str gen_svg_marker_def(int id, agg::rgba8 c, str& marker_id) {

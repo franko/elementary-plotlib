@@ -70,11 +70,8 @@ inline void vertex_source_copy<agg::ellipse>(agg::ellipse& dest, const agg::elli
 // Scalable Graphics Object
 class elem_object : public vertex_source {
 public:
-    virtual void apply_transform(const agg::trans_affine& m, double as) = 0;
+    virtual void apply_projection(const plot_projection& projection, double approximation = 1.0) = 0;
     virtual void bounding_box(double *x1, double *y1, double *x2, double *y2) = 0;
-
-    // Objects with screen-sized styling project their source before styling.
-    virtual bool apply_projection(const plot_projection&) { return false; }
 
     virtual opt_rect<double> model_bounds(const plot_projection& projection) {
         agg::rect_d r;
@@ -128,6 +125,7 @@ template <class VertexSource, class ApproxManager=no_approx_scale>
 class elem_object_gen : public elem_object {
 protected:
     VertexSource m_base;
+    projected_path<VertexSource> m_path{m_base};
 
 public:
     elem_object_gen(): m_base() {}
@@ -138,13 +136,14 @@ public:
     elem_object_gen(InitType1& i1, InitType2& i2) : m_base(i1, i2) { }
 
     void rewind(unsigned path_id) override {
-        m_base.rewind(path_id);
+        m_path.rewind(path_id);
     }
     unsigned vertex(double* x, double* y) override {
-        return m_base.vertex(x, y);
+        return m_path.vertex(x, y);
     }
 
-    void apply_transform(const agg::trans_affine& m, double as) override {
+    void apply_projection(const plot_projection& projection, double as = 1.0) override {
+        m_path.set_projection(projection);
         ApproxManager::approximation_scale(m_base, as);
     }
 
@@ -154,6 +153,7 @@ public:
 
     void copy_content(elem_object_gen& dest) const {
         vertex_source_copy(dest.m_base, this->m_base);
+        dest.m_path.set_projection(m_path.projection());
     }
 
     elem_object *copy() const override {
@@ -196,9 +196,9 @@ public:
         return m_output.vertex(x, y);
     }
 
-    void apply_transform(const agg::trans_affine& m, double as) override {
+    void apply_projection(const plot_projection& projection, double as = 1.0) override {
         ApproxManager::approximation_scale(m_output, as);
-        this->m_source->apply_transform(m, as);
+        m_source->apply_projection(projection, as);
     }
 
     void bounding_box(double *x1, double *y1, double *x2, double *y2) override {
@@ -225,12 +225,11 @@ template <class ResourceManager = manage_owner>
 class elem_object_scaling : public elem_object
 {
     elem_object* m_source;
-    agg::conv_transform<elem_object> m_trans;
-    agg::trans_affine m_mtx;
+    projected_path<elem_object> m_trans;
 
 public:
     elem_object_scaling(elem_object* src):
-        m_source(src), m_trans(*m_source, m_mtx)
+        m_source(src), m_trans(*m_source)
     {
         ResourceManager::acquire(m_source);
     }
@@ -246,9 +245,11 @@ public:
         return m_trans.vertex(x, y);
     }
 
-    void apply_transform(const agg::trans_affine& m, double as) override {
-        m_mtx = m;
-        m_source->apply_transform (m, as * m.scale());
+    void apply_projection(const plot_projection& projection, double as = 1.0) override {
+        m_trans.set_projection(projection);
+        // This adapter projects the finished geometry, not its individual stages.
+        const double scale = projection.scales.logarithmic() ? 1.0 : projection.to_screen.scale();
+        m_source->apply_projection({}, as * scale);
     }
 
     void bounding_box(double *x1, double *y1, double *x2, double *y2) override {
@@ -259,7 +260,7 @@ public:
         std::unique_ptr<elem_object> new_source(m_source->copy());
         auto new_object = std::make_unique<elem_object_scaling>(new_source.get());
         new_source.release();
-        new_object->m_mtx = m_mtx;
+        new_object->m_trans.set_projection(m_trans.projection());
         return new_object.release();
     }
 };

@@ -103,6 +103,7 @@ class projected_path {
 public:
     explicit projected_path(Source& source) : m_source(source) {}
 
+    const plot_projection& projection() const { return m_projection; }
     void set_projection(const plot_projection& projection) { m_projection = projection; }
 
     void rewind(unsigned id) {

@@ -80,23 +80,16 @@ protected:
 };
 
 /* The same of the elem_path_base class but provide scaling and implement
-   the related apply_transform method from elem_object interface. */
+   the related apply_projection method from elem_object interface. */
 class path_base_scaling : public elem_path_base {
 public:
     path_base_scaling() : m_path_scaling(m_path) { }
 
-    void apply_transform(const agg::trans_affine& m, double as) override {
-        path_base_scaling::apply_projection(plot_projection(m));
-    }
-
-    bool apply_projection(const plot_projection& projection) override {
-        m_projection = projection;
+    void apply_projection(const plot_projection& projection, double = 1.0) override {
         m_path_scaling.set_projection(projection);
-        return true;
     }
 
 protected:
-    plot_projection m_projection;
     projected_path<agg::path_storage> m_path_scaling;
 };
 
@@ -117,15 +110,16 @@ public:
     }
 
     bool can_fill_projected() override {
+        if (!m_path_scaling.projection().scales.logarithmic()) return true;
         bool complete = true;
-        sample_bounds(m_path, m_projection, &complete);
+        sample_bounds(m_path, m_path_scaling.projection(), &complete);
         return complete;
     }
 
     elem_object *copy() const override {
         auto new_object = std::make_unique<elem_path>();
         vertex_source_copy(new_object->m_path, m_path);
-        new_object->apply_projection(m_projection);
+        new_object->apply_projection(m_path_scaling.projection());
         return new_object.release();
     }
 };

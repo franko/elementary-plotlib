@@ -130,8 +130,15 @@ namespace graphics { namespace transform {
             m_norm = m_matrix.scale();
         }
 
-        void apply_transform(const agg::trans_affine& m, double as) override {
-            this->m_source->apply_transform(m, as * m_norm);
+        void apply_projection(const plot_projection& projection, double as = 1.0) override {
+            // Local placement must precede the nonlinear axis mapping.
+            if (projection.scales.logarithmic()) {
+                m_output.transformer(m_identity);
+                m_source->apply_projection(projection.placed(m_matrix), as);
+            } else {
+                m_output.transformer(m_matrix);
+                m_source->apply_projection(projection, as * m_norm);
+            }
         };
 
         bool affine_compose(agg::trans_affine& m) override {
@@ -140,7 +147,7 @@ namespace graphics { namespace transform {
         }
 
     private:
-        agg::trans_affine m_matrix;
+        agg::trans_affine m_matrix, m_identity;
         double m_norm;
     };
 
@@ -177,8 +184,8 @@ namespace graphics { namespace transform {
         {
             // we need to apply the scale transform here to ensure that
             // any call to bounding_box have the correct informations about
-            // the symbol size, even if it is called before apply_transform
-            m_symbol->apply_transform(m_scale, 1.0);
+            // the symbol size, even if it is called before apply_projection
+            m_symbol->apply_projection(m_scale, 1.0);
         }
 
         str write_svg(int id, agg::rgba8 c, double h) override {
@@ -207,9 +214,9 @@ namespace graphics { namespace transform {
             delete m_symbol;
         }
 
-        void apply_transform(const agg::trans_affine& m, double as) override {
-            m_symbol->apply_transform(m_scale, as);
-            m_source->apply_transform(m, as);
+        void apply_projection(const plot_projection& projection, double as = 1.0) override {
+            m_symbol->apply_projection(m_scale, as);
+            m_source->apply_projection(projection, as);
         }
 
     private:

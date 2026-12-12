@@ -53,10 +53,12 @@ inline double affine_max_stretch(const agg::trans_affine& m) {
     return std::sqrt(e * e + h * h) + std::sqrt(f * f + g * g);
 }
 
-// Tessellation factor to pass to elem_object::apply_transform, whose users
+// Tessellation factor to pass to elem_object::apply_projection, whose users
 // multiply it by agg::trans_affine::scale(). The product is the maximum
 // stretch, so similarity placements keep their existing approximation scale.
-inline double approximation_scale_of(const agg::trans_affine& m) {
+inline double approximation_scale_of(const plot_projection& projection) {
+    if (projection.scales.logarithmic()) return 1.0;
+    const auto& m = projection.to_screen;
     const double average = m.scale();
     const double stretch = affine_max_stretch(m);
     if (!(average > 0.0) || !std::isfinite(average) || !std::isfinite(stretch)) {

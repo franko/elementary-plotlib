@@ -95,10 +95,10 @@ struct pausing_path : elem_path {
     pausing_path(std::promise<void>& entered, std::future<void> resume)
         : elem_path({{1, 2}, {3, 4}}), entered(entered), resume(std::move(resume)) {}
 
-    void apply_transform(const agg::trans_affine& transform, double scale) override {
+    void apply_projection(const plot_projection& transform, double scale) override {
         entered.set_value();
         resume.get();
-        elem_path::apply_transform(transform, scale);
+        elem_path::apply_projection(transform, scale);
     }
 
     elem_object* copy() const override {

@@ -9,17 +9,13 @@ class elem_curve : public elem_path_base {
 public:
     elem_curve() : m_path_curve(m_path), m_path_scaling(m_path_curve, m_matrix) { }
 
-    void apply_transform(const agg::trans_affine& m, double as) override {
-        m_matrix = m;
-        select_path(false);
-        m_path_curve.approximation_scale(as * m.scale());
-        m_complete = true;
-    }
-
-    bool apply_projection(const plot_projection& projection) override {
+    void apply_projection(const plot_projection& projection, double as = 1.0) override {
         if (!projection.scales.logarithmic()) {
-            apply_transform(projection.to_screen, 1.0);
-            return true;
+            m_matrix = projection.to_screen;
+            select_path(false);
+            m_path_curve.approximation_scale(as * m_matrix.scale());
+            m_complete = true;
+            return;
         }
         // Projected controls are already in screen coordinates.
         m_projected_path.remove_all();
@@ -27,7 +23,6 @@ public:
         m_matrix.reset();
         select_path(true);
         m_path_curve.approximation_scale(1.0);
-        return true;
     }
 
     opt_rect<double> model_bounds(const plot_projection& projection) override {

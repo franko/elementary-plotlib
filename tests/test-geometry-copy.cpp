@@ -77,7 +77,7 @@ void check_clone(std::unique_ptr<elem_object> original, const char* message) {
     const auto svg = original->write_svg(7, agg::rgba8(20, 40, 60), 100);
     std::unique_ptr<elem_object> clone(original->copy());
     require(clone && clone.get() != original.get(), message);
-    original->apply_transform(agg::trans_affine_translation(100, -50), 0.75);
+    original->apply_projection(agg::trans_affine_translation(100, -50), 0.75);
     original.reset();
     same_vertices(expected, *clone, message);
     require(std::strcmp(svg.cstr(), clone->write_svg(7, agg::rgba8(20, 40, 60), 100).cstr()) == 0,
@@ -106,7 +106,7 @@ int main() {
         path->line_to(2, 3);
         path->line_to(-1, 4);
         path->close_polygon();
-        path->apply_transform(transform, 7.25);
+        path->apply_projection(transform, 7.25);
         check_clone(std::move(path), "transformed path clone differs");
 
         auto curve = std::make_unique<elem_curve>();
@@ -114,7 +114,7 @@ int main() {
         curve->curve3(1, 7, 3, 2);
         curve->curve4(4, -5, 8, 9, 10, 1);
         curve->arc_to(2, 3, 0.4, false, true, 12, 4);
-        curve->apply_transform(transform, 7.25);
+        curve->apply_projection(transform, 7.25);
         check_clone(std::move(curve), "transformed curve clone differs");
 
         auto dashed = std::make_unique<elem_dashed>();
@@ -123,14 +123,14 @@ int main() {
         dashed->line_to(15, -1);
         dashed->add_dash(0.123456789123, 0.234567891234);
         dashed->add_dash(1.345678912345, 0.456789123456);
-        dashed->apply_transform(transform, 7.25);
+        dashed->apply_projection(transform, 7.25);
         check_clone(std::move(dashed), "dash clone lost transform or double precision");
 
         const char* names[] = {"circle", "square", "triangle", "diamond", "plus", "cross"};
         for (int i = 1; i <= 6; ++i) {
             std::unique_ptr<elem_object> symbol(new_marker_symbol(i));
             require(bool(symbol), "marker factory returned an empty symbol");
-            symbol->apply_transform(transform, 7.25);
+            symbol->apply_projection(transform, 7.25);
             check_clone(std::move(symbol), names[i - 1]);
 
             std::unique_ptr<elem_object> named_symbol(new_marker_symbol(names[i - 1]));
@@ -138,8 +138,21 @@ int main() {
             named_symbol.release();
             markers->move_to(-1, 2);
             markers->line_to(3, 5);
-            markers->apply_transform(transform, 7.25);
+            markers->apply_projection(transform, 7.25);
             check_clone(std::move(markers), names[i - 1]);
+        }
+
+        // The outer scaling adapter owns the projection, including after a copy.
+        graphics::transform::scaling scaled(new elem_path{{1, 2}, {10, 3}});
+        scaled.apply_projection({agg::trans_affine_scaling(4), {true, false}});
+        std::unique_ptr<elem_object> projected_copy(scaled.copy());
+        for (auto* geometry : {static_cast<elem_object*>(&scaled), projected_copy.get()}) {
+            geometry->rewind(0);
+            double x, y;
+            require(agg::is_move_to(geometry->vertex(&x, &y)) && x == 0 && y == 8,
+                    "scaled path lost its logarithmic placement");
+            require(agg::is_line_to(geometry->vertex(&x, &y)) && x == 4 && y == 12,
+                    "scaled path was projected twice");
         }
 
         auto source = std::make_unique<elem_path>();
@@ -148,7 +161,7 @@ int main() {
         source->line_to(1, 3);
         auto stroke = std::make_unique<graphics::transform::stroke>(source.get());
         source.release();
-        stroke->apply_transform(transform, 7.25);
+        stroke->apply_projection(transform, 7.25);
         stroke->width(2.75);
         // Keep the SVG width and directly configured converter width distinct.
         stroke->self().width(3.125);

@@ -85,8 +85,7 @@ public:
         m_vjustif = vj;
     }
 
-    virtual void apply_transform(const agg::trans_affine& m, double as);
-    bool apply_projection(const plot_projection& projection) override;
+    void apply_projection(const plot_projection& projection, double = 1.0) override;
     virtual void bounding_box(double *x1, double *y1, double *x2, double *y2);
 
     virtual str write_svg(int id, agg::rgba8 c, double h);

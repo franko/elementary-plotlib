@@ -10,17 +10,7 @@
 
 namespace graphics {
 
-void
-text::apply_transform(const agg::trans_affine& m, double as)
-{
-    double x = m_x, y = m_y;
-    m.transform(&x, &y);
-    m_visible = true;
-    m_matrix.tx = x;
-    m_matrix.ty = round(y);
-}
-
-bool text::apply_projection(const plot_projection& projection)
+void text::apply_projection(const plot_projection& projection, double)
 {
     double x = m_x, y = m_y;
     m_visible = projection.transform(&x, &y);
@@ -28,7 +18,6 @@ bool text::apply_projection(const plot_projection& projection)
         m_matrix.tx = x;
         m_matrix.ty = round(y);
     }
-    return true;
 }
 
 void

@@ -42,7 +42,7 @@ struct counted_box : elem_path {
         if (count.fail_after == 0) throw clone_failure{};
         if (count.fail_after > 0) --count.fail_after;
         auto result = std::make_unique<counted_box>(count, box);
-        result->apply_projection(m_projection);
+        result->apply_projection(m_path_scaling.projection());
         ++count.copies;
         return result.release();
     }
