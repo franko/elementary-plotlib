@@ -1,3 +1,8 @@
+#include <chrono>
+#include <stdexcept>
+#include <thread>
+#include <utility>
+
 #include <sol/sol.hpp>
 
 #include "elem/elem.h"
@@ -45,6 +50,25 @@ void LuaOpenLibrary(lua_State *L) {
         "SetPosition", &Text::SetPosition,
         sol::base_classes, sol::bases<Object>()
     );
+    elem.new_usertype<Group>("Group", sol::constructors<Group()>(),
+        "Add", sol::overload(
+            [](Group& group, Object object, Color stroke_color, float stroke_width, Color fill_color) {
+                group.Add(std::move(object), stroke_color, stroke_width, fill_color);
+            },
+            [](Group& group, Object object, Color stroke_color, float stroke_width, Color fill_color, unsigned flags) {
+                group.Add(std::move(object), stroke_color, stroke_width, fill_color, flags);
+            }),
+        "AddStroke", sol::overload(
+            [](Group& group, Object object, Color color, float line_width) {
+                group.AddStroke(std::move(object), color, line_width);
+            },
+            [](Group& group, Object object, Color color, float line_width, unsigned flags) {
+                group.AddStroke(std::move(object), color, line_width, flags);
+            }),
+        "AddGroup", [](Group& group, Group child) {
+            group.AddGroup(std::move(child));
+        }
+    );
     elem.new_usertype<Plot>("Plot", sol::constructors<Plot(), Plot(unsigned)>(),
         "SetTitle", &Plot::SetTitle,
         "SetXAxisTitle", &Plot::SetXAxisTitle,
@@ -59,6 +83,9 @@ void LuaOpenLibrary(lua_State *L) {
         "CommitPendingDraw", &Plot::CommitPendingDraw,
         "Add", &Plot::Add,
         "AddStroke", &Plot::AddStroke,
+        "AddGroup", [](Plot& plot, Group group) {
+            plot.AddGroup(std::move(group));
+        },
         "PushLayer", &Plot::PushLayer,
         "PopLayer", &Plot::PopLayer,
         "ClearLayer", &Plot::ClearLayer,
@@ -74,6 +101,43 @@ void LuaOpenLibrary(lua_State *L) {
     );
 
     elem["MarkerSymbol"] = MarkerSymbol;
+
+    auto frame_action = lua.create_table();
+    frame_action["Present"] = static_cast<int>(FrameAction::Present);
+    frame_action["Skip"] = static_cast<int>(FrameAction::Skip);
+    frame_action["Stop"] = static_cast<int>(FrameAction::Stop);
+    elem["FrameAction"] = frame_action;
+
+    elem["RunAnimation"] = [](sol::this_state ts, Window& window, unsigned slot,
+                              sol::optional<sol::table> options,
+                              sol::protected_function update) {
+        AnimationOptions animation_options;
+        if (options) {
+            animation_options.fps = options->get_or("fps", animation_options.fps);
+        }
+        sol::state_view lua(ts);
+        RunAnimation(window, slot, animation_options,
+            [&](const AnimationFrame& frame, Group& drawing) {
+                sol::table frame_table = lua.create_table();
+                frame_table["index"] = frame.index;
+                frame_table["time"] = frame.time.count();
+                frame_table["skipped"] = frame.skipped;
+                sol::protected_function_result result = update(frame_table, &drawing);
+                if (!result.valid()) {
+                    sol::error error = result;
+                    throw std::runtime_error(error.what());
+                }
+                sol::object action = result.get<sol::object>(0);
+                if (action.get_type() == sol::type::number) {
+                    const int value = action.as<int>();
+                    if (value >= static_cast<int>(FrameAction::Present) &&
+                        value <= static_cast<int>(FrameAction::Stop)) {
+                        return static_cast<FrameAction>(value);
+                    }
+                }
+                return FrameAction::Present;
+            });
+    };
 
     elem["Plot"]["ShowUnits"]  = Plot::ShowUnits;
     elem["Plot"]["AutoLimits"] = Plot::AutoLimits;
@@ -92,6 +156,9 @@ void LuaOpenLibrary(lua_State *L) {
 
     auto elem_utils = lua.create_table();
     elem_utils["Sleep"] = utils::Sleep;
+    elem_utils["SleepMs"] = [](int milliseconds) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(milliseconds));
+    };
     elem["utils"] = elem_utils;
 
     elem["flags"] = BitOr;
@@ -104,6 +171,14 @@ void LuaOpenLibrary(lua_State *L) {
         elem.color = {
             Red = 0xB40000FF, Green = 0x00CC00ff, Blue = 0x0000B4FF, Yellow = 0xF5FE00FF, Black = 0x000000FF, Gray = 0xBBBBBBFF, White = 0xFFFFFFFF, None = 0
         }
+
+        function elem.color.RGBA(r, g, b, a)
+            return (r % 256) * 16777216 + (g % 256) * 65536
+                 + (b % 256) * 256 + (a % 256)
+        end
+        function elem.color.RGB(r, g, b)
+            return elem.color.RGBA(r, g, b, 255)
+        end
 
         function elem.FxLineDraw(line, x0, x1, f, N)
             N = N or 128

@@ -342,7 +342,8 @@ finite-affine check, and the approximation-scale helper live in
 them. The public headers are `include/elem/elem_c.h` and
 `include/elem/elem_cpp.h`, implemented in `src/elem_c.cpp` and
 `src/elem_cpp.cpp`. Plot storage and the canvas backends were not redesigned,
-and the axis-only `sg_composite` is unchanged. Lua bindings are not updated.
+and the axis-only `sg_composite` is unchanged. Lua bindings expose group
+construction and insertion for the animation sample.
 
 ## Validation
 
