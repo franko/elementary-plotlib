@@ -385,6 +385,7 @@ public:
     void Show(unsigned width, unsigned height, unsigned flags);
     void ClearLayer();
     bool WriteSvg(const char *filename, double width, double height);
+    bool WritePng(const char *filename, unsigned width, unsigned height, double pixel_ratio = 1.0);
     void Wait();
 private:
     Plot(elem_plot *impl);
@@ -418,6 +419,7 @@ public:
     ~Window();
 
     int Attach(Plot& plot, const char* slot_str);
+    bool WritePng(const char *filename, unsigned width, unsigned height, double pixel_ratio = 1.0);
     void SetLayout(const char *fmt);
     void SlotRefresh(unsigned index);
     void Start(unsigned width, unsigned height, unsigned flags);

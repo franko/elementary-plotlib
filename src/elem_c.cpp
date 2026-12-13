@@ -383,6 +383,16 @@ void elem_plot_clear_legend(elem_plot *plot, int location) {
     plot_update_windows_and_commit(plot);
 }
 
+int elem_plot_write_png(elem_plot *plot, const char *file, unsigned w, unsigned h, double ratio) {
+    if (!plot) return false;
+    graphics::window_surface surface(nullptr);
+    return surface.attach(plot, "") >= 0 && surface.write_png(file, w, h, ratio);
+}
+
+int elem_window_write_png(elem_window *win, const char *file, unsigned w, unsigned h, double ratio) {
+    return win && win->get_window_surface()->write_png(file, w, h, ratio);
+}
+
 int elem_plot_write_svg(elem_plot *plot, const char *filename, double width, double height) {
     FILE *svg_file = fopen(filename, "w");
     if (!svg_file) {

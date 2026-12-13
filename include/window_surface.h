@@ -25,6 +25,7 @@ public:
     void attach_window(display_window* win) { m_window = win; }
     int attach(elem_plot* p, const char* slot_str);
     void split(const char* split_str);
+    bool write_png(const char* file, unsigned width, unsigned height, double ratio) const;
     void slot_refresh_request(unsigned index);
     std::optional<uint64_t> animation_slot_id(unsigned index) const;
     void post_animation_frame(unsigned index, uint64_t slot_id, sg_drawable_list frame);

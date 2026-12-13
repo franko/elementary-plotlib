@@ -456,6 +456,14 @@ void Plot::ClearLayer() {
     return elem_plot_clear_layer(plot_impl_);
 }
 
+bool Plot::WritePng(const char *filename, unsigned width, unsigned height, double ratio) {
+    return elem_plot_write_png(plot_impl_, filename, width, height, ratio);
+}
+
+bool Window::WritePng(const char *filename, unsigned width, unsigned height, double ratio) {
+    return elem_window_write_png(window_impl_, filename, width, height, ratio);
+}
+
 bool Plot::WriteSvg(const char *filename, double width, double height) {
     return elem_plot_write_svg(plot_impl_, filename, width, height);
 }

@@ -1,4 +1,7 @@
 #include "window_surface.h"
+#include <climits>
+#include <cmath>
+#include <png.h>
 
 #include "colors.h"
 #include "debug_priv.h"
@@ -215,6 +218,42 @@ void window_surface::slot_refresh(unsigned index)
         pixels = m_canvas->hidpi_scaled_rect(area);
     }
     m_window->update_region(m_img, pixels);
+}
+
+bool window_surface::write_png(const char* file, unsigned width, unsigned height, double ratio) const
+{
+    const double pw = std::round(width * ratio);
+    const double ph = std::round(height * ratio);
+    if (!file || !*file || width > INT_MAX || height > INT_MAX ||
+        !(pw >= 1 && pw <= INT_MAX && ph >= 1 && ph <= INT_MAX)) {
+        return false;
+    }
+
+    window_surface output(nullptr);
+    if (!output.resize(width, height, int(pw), int(ph))) return false;
+    output.m_canvas->clear(colors::white());
+    {
+        std::lock_guard<std::mutex> lock(m_slots_mutex);
+        output.m_navigation_enabled = m_navigation_enabled;
+        for (unsigned i = 0; i < m_plots.size(); ++i) {
+            const auto& source = m_plots[i];
+            if (!source.plot_ptr) continue;
+            // Recompute layout at the requested size, retaining only the data view.
+            plot_ref slot;
+            slot.plot_ptr = source.plot_ptr;
+            slot.view = source.view;
+            plot::drawing_context dc(*slot.plot_ptr);
+            output.render_slot(dc, slot, m_part.rect(i, width, height));
+        }
+    }
+
+    // AGG's negative stride places the top RGB row at the allocation start.
+    png_image png{};
+    png.version = PNG_IMAGE_VERSION;
+    png.width = output.m_img.width();
+    png.height = output.m_img.height();
+    png.format = PNG_FORMAT_RGB;
+    return png_image_write_to_file(&png, file, 0, output.m_img.buf(), 0, nullptr) != 0;
 }
 
 void window_surface::render()

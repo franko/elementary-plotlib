@@ -14,6 +14,10 @@ foreach name : ['public-ownership', 'public-group']
     test(name, public_api, suite: 'core')
 endforeach
 
+png_test = executable('test-png', 'test-png.cpp',
+    dependencies: [libelemwin_dep] + png_deps, cpp_args: libelem_cflags)
+test('png', png_test, suite: 'core')
+
 window_tests = [
     {'name': 'test-window', 'sources': 'test-window.cpp'},
     {'name': 'test-window-gc', 'sources': 'test-window-gc.cpp'},

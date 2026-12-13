@@ -11,6 +11,11 @@
 
 namespace elem {
 
+template<class T>
+static bool WritePng(T& obj, const char* file, unsigned w, unsigned h, sol::optional<double> ratio) {
+    return obj.WritePng(file, w, h, ratio.value_or(1.0));
+}
+
 static unsigned BitOr(sol::variadic_args va) {
     unsigned r = 0;
     for (auto v : va) {
@@ -153,10 +158,12 @@ void LuaOpenLibrary(lua_State *L) {
         "ClearLayer", &Plot::ClearLayer,
         "Show", &Plot::Show,
         "Wait", &Plot::Wait,
-        "WriteSvg", &Plot::WriteSvg
+        "WriteSvg", &Plot::WriteSvg,
+        "WritePng", &WritePng<Plot>
     );
     elem.new_usertype<Window>("Window", sol::constructors<Window()>(),
         "Attach", &Window::Attach,
+        "WritePng", &WritePng<Window>,
         "SetLayout", &Window::SetLayout,
         "Start", &Window::Start,
         "Wait", &Window::Wait
