@@ -389,6 +389,10 @@ void Plot::SetLimits(float x1, float y1, float x2, float y2) {
     elem_plot_set_limits(plot_impl_, x1, y1, x2, y2);
 }
 
+void Plot::SetGrid(bool enabled) {
+    elem_plot_set_grid(plot_impl_, enabled);
+}
+
 bool Plot::SetAxisLogarithmic(Axis axis, bool logarithmic) {
     return elem_plot_set_axis_logarithmic(plot_impl_, axis, logarithmic);
 }

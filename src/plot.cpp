@@ -231,6 +231,10 @@ plot_render_info plot::draw_virtual_canvas(canvas_type& canvas, const agg::trans
         info.visible_bounds = override_view ? *bounds : mapping.inverse_bounds(info.axis_bounds);
         draw_outside_legends(canvas, layout, clip);
         canvas.clip_logical_area(clip);
+        if (m_x_axis.grid) {
+            layout.x_ticks.draw_grid(canvas, active_area);
+            layout.y_ticks.draw_grid(canvas, active_area);
+        }
         layout.x_ticks.draw(canvas, active_area);
         layout.y_ticks.draw(canvas, active_area);
         draw_title(canvas, layout.x_title.get());

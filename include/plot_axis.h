@@ -29,6 +29,7 @@ public:
     void clear_labels() { m_rows.clear(); }
     margins measure(double length, double max_label_length,
                     double gutter_limit = std::numeric_limits<double>::infinity()) const;
+    void draw_grid(virtual_canvas& canvas, const agg::trans_affine& area);
     void draw(virtual_canvas& canvas, const agg::trans_affine& area);
 
 private:
@@ -45,6 +46,7 @@ private:
 
     axis_e m_direction;
     sg_composite m_marks;
+    agg::path_storage m_major_grid, m_minor_grid;
     double m_mark_depth = 0.0;
     std::vector<label_row> m_rows;
 };
@@ -58,6 +60,7 @@ public:
     bool use_categories;
     bool pad_units;
     bool logarithmic = false;
+    bool grid = false;
     category_map categories;
     units::format_e format_tag;
 

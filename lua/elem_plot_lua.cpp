@@ -109,6 +109,7 @@ void LuaOpenLibrary(lua_State *L) {
         "SetYAxisTitle", &Plot::SetYAxisTitle,
         "SetClipMode", &Plot::SetClipMode,
         "SetLimits", &Plot::SetLimits,
+        "SetGrid", sol::overload([](Plot& plot) { plot.SetGrid(); }, &Plot::SetGrid),
         "SetAxisLogarithmic", sol::overload(
             [](Plot& plot, Axis axis) { return plot.SetAxisLogarithmic(axis); },
             &Plot::SetAxisLogarithmic),

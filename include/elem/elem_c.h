@@ -201,6 +201,7 @@ void elem_plot_set_label_angle(elem_plot *plot, int axis, float angle);
 bool elem_plot_set_axis_logarithmic(elem_plot *plot, int axis, bool logarithmic);
 void elem_plot_set_limits(elem_plot *plot, float x0, float y0, float x1, float y1);
 void elem_plot_set_clip_mode(elem_plot *plot, bool flag);
+void elem_plot_set_grid(elem_plot *plot, bool enabled);
 void elem_plot_enable_label_format(elem_plot *plot, int axis, const char *fmt);
 void elem_plot_commit_pending_draw(elem_plot *plot_object);
 bool elem_plot_push_layer(elem_plot *plot);

@@ -84,6 +84,8 @@ ELEM_USER_MAIN() {
     using namespace elem;
     Plot gain(Plot::ShowUnits | Plot::ClipRegion);
     Plot phase(Plot::ShowUnits | Plot::ClipRegion);
+    gain.SetGrid();
+    phase.SetGrid();
     gain.SetAxisLogarithmic(xAxis);
     gain.SetAxisLogarithmic(yAxis);
     phase.SetAxisLogarithmic(xAxis);

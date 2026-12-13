@@ -364,6 +364,8 @@ public:
     void SetXAxisTitle(const char *axis_title);
     void SetYAxisTitle(const char *axis_title);
     void SetClipMode(bool flag);
+    // Draw grid lines at axis ticks, including lighter minor log ticks. Off by default.
+    void SetGrid(bool enabled = true);
     void SetLimits(float x1, float y1, float x2, float y2);
     // Base-10 log scaling. Returns false if existing explicit limits are incompatible.
     bool SetAxisLogarithmic(Axis axis, bool logarithmic = true);

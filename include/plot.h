@@ -257,6 +257,11 @@ public:
     void unset_limits();
     bool set_axis_logarithmic(axis_e dir, bool logarithmic);
 
+    void set_grid(bool enabled) {
+        m_x_axis.grid = m_y_axis.grid = enabled;
+        invalidate_layout();
+    }
+
     axis_scales scales() const { return {m_x_axis.logarithmic, m_y_axis.logarithmic}; }
 
     void set_xaxis_comp_labels(ptr_list<factor_labels>* labels)

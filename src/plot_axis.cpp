@@ -136,6 +136,8 @@ void axis::prepare_log_ticks(axis_layout& layout, agg::path_storage& marks,
         const double position = decade * scale + offset;
         if (on_axis(position)) {
             add_tick(marks, horizontal, position, 0.0, -mark_length);
+            if (grid && position > 0 && position < 1)
+                add_tick(layout.m_major_grid, horizontal, position, 0, 1);
             layout.m_mark_depth = mark_length;
             char label[32];
             const double value = axis_scales::from_log(decade);
@@ -155,6 +157,8 @@ void axis::prepare_log_ticks(axis_layout& layout, agg::path_storage& marks,
                 const double minor = (decade + std::log10(multiple)) * scale + offset;
                 if (on_axis(minor)) {
                     add_tick(marks, horizontal, minor, 0.0, -mark_length * 0.55);
+                    if (grid && minor > 0 && minor < 1)
+                        add_tick(layout.m_minor_grid, horizontal, minor, 0, 1);
                     layout.m_mark_depth = std::max(layout.m_mark_depth, mark_length * 0.55);
                 }
             }
@@ -176,6 +180,8 @@ void axis::prepare_ticks(axis_layout& layout, agg::path_storage& marks,
             continue;
         }
         add_tick(marks, horizontal, position, 0.0, -mark_length);
+        if (grid && position > 0 && position < 1)
+            add_tick(layout.m_major_grid, horizontal, position, 0, 1);
         layout.m_mark_depth = mark_length;
 
         add_tick_label(row, position, content, label_size);
@@ -229,6 +235,8 @@ void axis::prepare_factor_ticks(axis_layout& layout, agg::path_storage& marks,
             const double position = tick_position(factor.mark(k), m);
             if (on_axis(position)) {
                 add_tick(marks, horizontal, position, edge, next_edge);
+                if (grid && edge == 0 && position > 0 && position < 1)
+                    add_tick(layout.m_major_grid, horizontal, position, 0, 1);
             }
         }
         edge = next_edge;
@@ -308,6 +316,22 @@ axis_layout::margins axis_layout::measure(double length, double max_label_length
         }
     }
     return result;
+}
+
+void axis_layout::draw_grid(virtual_canvas& canvas, const agg::trans_affine& area)
+{
+    sg_composite lines;
+    auto stroke = [&](const agg::path_storage& source, int gray) {
+        if (!source.total_vertices()) return;
+        auto path = std::make_unique<sg_path>();
+        path->self() = source;
+        auto scaled = std::make_unique<graphics::transform::scaling>(path.get());
+        path.release();
+        lines.add_stroke(scaled.release(), agg::rgba8(gray, gray, gray), 1.0, property::outline);
+    };
+    stroke(m_minor_grid, 237);
+    stroke(m_major_grid, 211);
+    lines.draw(canvas, area);
 }
 
 void axis_layout::draw(virtual_canvas& canvas, const agg::trans_affine& area)

@@ -277,6 +277,15 @@ void elem_plot_clear_layer(elem_plot *plot) {
     plot_update_windows_and_commit(plot);
 }
 
+void elem_plot_set_grid(elem_plot *plot, bool enabled) {
+    if (!plot) return;
+    {
+        graphics::plot::drawing_context dc(*plot);
+        plot->set_grid(enabled);
+    }
+    plot_update_windows_and_commit(plot);
+}
+
 bool elem_plot_set_axis_logarithmic(elem_plot *plot, int axis, bool logarithmic) {
     if (!plot || (axis != elem_x_axis && axis != elem_y_axis)) {
         return false;
