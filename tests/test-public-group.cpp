@@ -87,6 +87,37 @@ std::string to_svg(elem_plot* plot) {
     return read_and_remove(name);
 }
 
+void table_layout() {
+    Group custom;
+    Text shifted("shifted", 14);
+    shifted.SetPosition(0, 7);
+    custom.Add(shifted, color::None, 0, color::Black, property::Fill);
+    Table table;
+    table.AddRow({Table::Cell("CAPS", 22), "gy", Table::Baseline(custom, 7)});
+    table.AddRow({"I", "second"});
+    Legend legend;
+    legend.Add(table.Build());
+    Plot plot(Plot::Options{0});
+    plot.SetLimits(0, 0, 1, 1);
+    plot.SetLegend(std::move(legend), LegendLocation::InsideTopLeft);
+    const auto svg = to_svg(plot);
+    auto position = [&](const char* label) {
+        auto pos = svg.find(std::string(">") + label + "</tspan>");
+        require(pos != std::string::npos, "missing table label");
+        pos = svg.rfind("<text ", pos);
+        Point p;
+        require(pos != std::string::npos &&
+                std::sscanf(svg.c_str() + pos, "<text x=\"%lf\" y=\"%lf\"", &p.x, &p.y) == 2,
+                "missing table coordinates");
+        return p;
+    };
+    const Point small = position("gy"), next = position("second");
+    require(position("CAPS").y == small.y && position("shifted").y == small.y,
+            "mixed text baselines differ");
+    require(next.y > small.y && std::abs(next.x - small.x) < 3,
+            "table did not share column widths");
+}
+
 // Pause inside a drawable so the renderer holds the source's drawing lock.
 struct pausing_path : elem_path {
     std::promise<void>& entered;
@@ -527,6 +558,7 @@ int main() {
     try {
         // Writing SVG renders the axis labels, which need the text backend.
         InitializeFonts();
+        table_layout();
         affine_algebra();
         placement_matches_flat_geometry();
         annotation_placement();

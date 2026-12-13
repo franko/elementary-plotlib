@@ -1,5 +1,6 @@
 // public declarations header.
 #include "elem/elem.h"
+#include <algorithm>
 
 #include "agg_trans_affine.h"
 
@@ -193,6 +194,80 @@ void Group::Add(Object object, Color stroke_color, float stroke_width, Color fil
 
 void Group::AddStroke(Object object, Color color, float line_width, unsigned flags) {
     Add(std::move(object), color, line_width, Color(0), flags);
+}
+
+Table::Cell::Cell(const char* label, double size, Color ink) : aligned_(true) {
+    group_.Add(Text(label, size), color::None, 0, ink, property::Fill);
+}
+
+Table::Cell Table::Baseline(Group group, double y) {
+    Cell cell(std::move(group));
+    cell.aligned_ = true;
+    cell.baseline_ = y;
+    return cell;
+}
+
+void Table::SetColumnAlignment(unsigned column, Align alignment) {
+    if (column >= alignments_.size())
+        alignments_.resize(size_t(column) + 1, Align::Left);
+    alignments_[column] = alignment;
+}
+
+Group Table::Build() const {
+    struct Measurement {
+        Bounds bounds{};
+        bool painted = false;
+    };
+    struct Row {
+        std::vector<Measurement> cells;
+        double above = 0, below = 0, height = 0;
+    };
+    std::vector<Row> layout(rows_.size());
+    std::vector<double> widths;
+    for (size_t i = 0; i < rows_.size(); ++i) {
+        auto& row = layout[i];
+        row.cells.resize(rows_[i].size());
+        widths.resize(std::max(widths.size(), row.cells.size()));
+        for (size_t j = 0; j < row.cells.size(); ++j) {
+            const Cell& cell = rows_[i][j];
+            auto& measured = row.cells[j];
+            Bounds& b = measured.bounds;
+            measured.painted = cell.group_.GetScreenBounds(b);
+            if (!measured.painted) continue;
+            widths[j] = std::max(widths[j], b.Width());
+            if (cell.aligned_) {
+                row.above = std::max(row.above, b.y2 - cell.baseline_);
+                row.below = std::max(row.below, cell.baseline_ - b.y1);
+            } else {
+                row.height = std::max(row.height, b.Height());
+            }
+        }
+        row.height = std::max(row.height, row.above + row.below);
+    }
+
+    Group result;
+    double top = 0;
+    for (size_t i = 0; i < rows_.size(); ++i) {
+        const Row& row = layout[i];
+        const double center = top - row.height / 2;
+        // Center the combined ascent/descent envelope beside taller graphics.
+        const double baseline = center + (row.below - row.above) / 2;
+        double left = 0;
+        for (size_t j = 0; j < row.cells.size(); ++j) {
+            if (row.cells[j].painted) {
+                const Cell& cell = rows_[i][j];
+                const Bounds& b = row.cells[j].bounds;
+                const Align align = j < alignments_.size() ? alignments_[j] : Align::Left;
+                const double slack = widths[j] - b.Width();
+                const double dx = align == Align::Left ? 0 : align == Align::Center ? slack / 2 : slack;
+                const double y = cell.aligned_ ? baseline - cell.baseline_ : center - (b.y1 + b.y2) / 2;
+                result.AddGroup(cell.group_, Affine::Translation(left + dx - b.x1, y));
+            }
+            left += widths[j] + column_gap_;
+        }
+        top -= row.height + row_gap_;
+    }
+    return result;
 }
 
 void Group::AddGroup(Group group, Affine placement) {

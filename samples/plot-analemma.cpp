@@ -43,41 +43,6 @@ SolarPoint solar_position(int day)
     return {eot, declination * 180.0 / (tau / 2.0)};
 }
 
-Group line_entry(const char* label, Color color, double width)
-{
-    Group entry;
-    entry.AddStroke(Path{{0, 0}, {28, 0}}, color, width);
-    Text text(label, 13, 0, 0.5);
-    text.SetPosition(36, 0);
-    entry.Add(std::move(text), color::None, 0, ink, property::Fill);
-    return entry;
-}
-
-Group marker_entry(const char* label, Color color, int symbol, double size)
-{
-    Group entry;
-    Markers marker(size, MarkerSymbol(symbol));
-    marker.MoveTo(6, 0);
-    entry.Add(std::move(marker), color::None, 0, color, property::Fill);
-    Text text(label, 13, 0, 0.5);
-    text.SetPosition(20, 0);
-    entry.Add(std::move(text), color::None, 0, ink, property::Fill);
-    return entry;
-}
-
-Group reference_entry()
-{
-    Group entry;
-    DashPath sample{5, 4};
-    sample.MoveTo(0, 0);
-    sample.LineTo(28, 0);
-    entry.AddStroke(std::move(sample), guide_color, 1);
-    Text text("Mean noon / equator", 13, 0, 0.5);
-    text.SetPosition(36, 0);
-    entry.Add(std::move(text), color::None, 0, ink, property::Fill);
-    return entry;
-}
-
 Group callout(const char* label, double dx, double dy, bool align_right, Color color)
 {
     Group group;
@@ -176,14 +141,25 @@ ELEM_USER_MAIN() {
     plot.AddAnnotation(callout("December solstice", 64, -24, false, solstice_color),
                        Point{december.equation_of_time, december.declination});
 
-    // Every legend entry is an ordinary group, so it can mix line samples,
-    // markers, glyphs, and any other drawing operation.
+    // Center the plot's markers under the line sample and align all labels.
+    Group sun_sample, reference_sample;
+    sun_sample.AddStroke(Path{{0, 0}, {28, 0}}, sun_color, 2.5);
+    DashPath sample{5, 4};
+    sample.MoveTo(0, 0);
+    sample.LineTo(28, 0);
+    reference_sample.AddStroke(std::move(sample), guide_color, 1);
+
+    Table table;
+    table.SetColumnAlignment(0, Table::Align::Center);
+    table.SetRowGap(8);
+    table.AddRow({sun_sample, Table::Cell("Noontime Sun", 13, ink)});
+    table.AddRow({month_marker, Table::Cell("First of each month", 13, ink)});
+    table.AddRow({equinox_marker, Table::Cell("Equinox", 13, ink)});
+    table.AddRow({solstice_marker, Table::Cell("Solstice", 13, ink)});
+    table.AddRow({reference_sample, Table::Cell("Mean noon / equator", 13, ink)});
+
     Legend legend;
-    legend.Add(line_entry("Noontime Sun", sun_color, 2.5));
-    legend.Add(marker_entry("First of each month", sun_color, 0, 5));
-    legend.Add(marker_entry("Equinox", equinox_color, 0, 11));
-    legend.Add(marker_entry("Solstice", solstice_color, 3, 11));
-    legend.Add(reference_entry());
+    legend.Add(table.Build());
     plot.SetLegend(std::move(legend), LegendLocation::Right);
 
     Window window;

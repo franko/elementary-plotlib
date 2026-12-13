@@ -34,6 +34,7 @@
 #include <functional>
 #include <initializer_list>
 #include <utility>
+#include <vector>
 #include <cstdint>
 
 // Following: https://google.github.io/styleguide/cppguide.html
@@ -244,6 +245,7 @@ public:
 
 class Text : public Object {
 public:
+    // With vjustif = 0 the position is on the typographic baseline.
     Text(const char* text, double size = 10.0, double hjustif = 0.0, double vjustif = 0.0);
     Text(const Text& source) : Object(source) { }
     Text(const Text&& source) : Object(source) { }
@@ -288,6 +290,37 @@ private:
     friend class Plot;
     friend class Legend;
     friend class Window;
+};
+
+// Compose rows in logical screen units. Strings share a row baseline;
+// ordinary groups are vertically centered.
+class Table {
+public:
+    enum class Align { Left, Center, Right };
+
+    class Cell {
+    public:
+        Cell(Group group) : group_(std::move(group)) {}
+        Cell(const char* label, double size = 10, Color color = color::Black);
+    private:
+        friend class Table;
+        Group group_;
+        bool aligned_ = false;
+        double baseline_ = 0;
+    };
+
+    // Mark a custom group's baseline in its local coordinates.
+    static Cell Baseline(Group group, double y = 0);
+    void AddRow(std::vector<Cell> cells) { rows_.push_back(std::move(cells)); }
+    void SetColumnAlignment(unsigned column, Align alignment);
+    void SetColumnGap(double gap) { column_gap_ = gap; }
+    void SetRowGap(double gap) { row_gap_ = gap; }
+    Group Build() const;
+
+private:
+    std::vector<std::vector<Cell>> rows_;
+    std::vector<Align> alignments_;
+    double column_gap_ = 8, row_gap_ = 4;
 };
 
 class Legend {

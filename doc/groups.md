@@ -23,6 +23,34 @@ Insertion uses copy/move-on-insertion snapshot semantics. Whether inserted
 groups should later support live editing remains undecided; this feature does
 not provide that capability.
 
+## Tables and text baselines
+
+`Table` arranges groups and labels in logical screen units. For example,
+given two symbol groups `dot` and `line`:
+
+```cpp
+Table table;
+table.SetColumnAlignment(0, Table::Align::Center);
+table.SetColumnAlignment(2, Table::Align::Right);
+table.AddRow({dot, "Observations", "12.4"});
+table.AddRow({line, Table::Cell("Prediction", 14, color::Blue), "9.8"});
+
+Legend legend;
+legend.Add(table.Build());
+```
+
+Labels share a typographic baseline within each row. Ordinary groups are
+centered vertically. For a custom group containing `Text` with default
+vertical justification at local Y=0, use `Table::Baseline(group)` instead.
+For a different baseline supply its local Y, e.g. `Table::Baseline(group, 7)`.
+
+Columns are zero-based and left aligned by default. Their widths follow
+the widest painted cell. Use `Group{}` to skip a cell or omit trailing cells.
+`SetColumnGap` and `SetRowGap` default to 8 and 4 respectively.
+Rows run downward from the top-left layout origin. `Build()` returns a
+snapshot: use it as a single legend entry or screen-sized annotation.
+Scaling the result does not recompute layout for fixed-size fonts.
+
 ## Existing Foundation
 
 The architectural prerequisites were already available:
