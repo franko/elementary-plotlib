@@ -50,6 +50,26 @@ void LuaOpenLibrary(lua_State *L) {
         "SetPosition", &Text::SetPosition,
         sol::base_classes, sol::bases<Object>()
     );
+    elem.new_usertype<Affine>("Affine",
+        sol::constructors<Affine(), Affine(double, double, double, double, double, double)>(),
+        "Then", &Affine::Then
+    );
+    elem["Affine"]["Identity"] = []() { return Affine::Identity(); };
+    elem["Affine"]["Translation"] = [](double tx, double ty) {
+        return Affine::Translation(tx, ty);
+    };
+    elem["Affine"]["Rotation"] = [](double angle) {
+        return Affine::Rotation(angle);
+    };
+    elem["Affine"]["Scale"] = sol::overload(
+        [](double scale) { return Affine::Scale(scale); },
+        [](double sx, double sy) { return Affine::Scale(sx, sy); }
+    );
+    elem.new_usertype<Point>("Point",
+        sol::factories([](double x, double y) { return Point{x, y}; }),
+        "x", &Point::x,
+        "y", &Point::y
+    );
     elem.new_usertype<Group>("Group", sol::constructors<Group()>(),
         "Add", sol::overload(
             [](Group& group, Object object, Color stroke_color, float stroke_width, Color fill_color) {
@@ -65,8 +85,17 @@ void LuaOpenLibrary(lua_State *L) {
             [](Group& group, Object object, Color color, float line_width, unsigned flags) {
                 group.AddStroke(std::move(object), color, line_width, flags);
             }),
-        "AddGroup", [](Group& group, Group child) {
-            group.AddGroup(std::move(child));
+        "AddGroup", sol::overload(
+            [](Group& group, Group child) {
+                group.AddGroup(std::move(child));
+            },
+            [](Group& group, Group child, Affine placement) {
+                group.AddGroup(std::move(child), placement);
+            })
+    );
+    elem.new_usertype<Legend>("Legend", sol::constructors<Legend()>(),
+        "Add", [](Legend& legend, Group entry) {
+            legend.Add(std::move(entry));
         }
     );
     elem.new_usertype<Plot>("Plot", sol::constructors<Plot(), Plot(unsigned)>(),
@@ -81,10 +110,43 @@ void LuaOpenLibrary(lua_State *L) {
         "SetAxisLabelsAngle", &Plot::SetAxisLabelsAngle,
         "EnableLabelFormat", &Plot::EnableLabelFormat,
         "CommitPendingDraw", &Plot::CommitPendingDraw,
-        "Add", &Plot::Add,
-        "AddStroke", &Plot::AddStroke,
-        "AddGroup", [](Plot& plot, Group group) {
-            plot.AddGroup(std::move(group));
+        "Add", sol::overload(
+            [](Plot& plot, Object object, Color stroke_color, float stroke_width, Color fill_color) {
+                plot.Add(std::move(object), stroke_color, stroke_width, fill_color);
+            },
+            &Plot::Add),
+        "AddStroke", sol::overload(
+            [](Plot& plot, Object object, Color color, float line_width) {
+                plot.AddStroke(std::move(object), color, line_width);
+            },
+            &Plot::AddStroke),
+        "AddGroup", sol::overload(
+            [](Plot& plot, Group group) {
+                plot.AddGroup(std::move(group));
+            },
+            [](Plot& plot, Group group, Affine placement) {
+                plot.AddGroup(std::move(group), placement);
+            }),
+        "AddAnnotation", sol::overload(
+            [](Plot& plot, Group group, Point anchor) {
+                plot.AddAnnotation(std::move(group), anchor);
+            },
+            [](Plot& plot, Group group, Point anchor, Affine placement) {
+                plot.AddAnnotation(std::move(group), anchor, placement);
+            }),
+        "SetLegend", [](Plot& plot, Legend legend, int location) {
+            if (location < static_cast<int>(LegendLocation::Right) ||
+                location > static_cast<int>(LegendLocation::InsideRight)) {
+                throw std::invalid_argument("invalid legend location");
+            }
+            plot.SetLegend(std::move(legend), static_cast<LegendLocation>(location));
+        },
+        "ClearLegend", [](Plot& plot, int location) {
+            if (location < static_cast<int>(LegendLocation::Right) ||
+                location > static_cast<int>(LegendLocation::InsideRight)) {
+                throw std::invalid_argument("invalid legend location");
+            }
+            plot.ClearLegend(static_cast<LegendLocation>(location));
         },
         "PushLayer", &Plot::PushLayer,
         "PopLayer", &Plot::PopLayer,
@@ -147,6 +209,21 @@ void LuaOpenLibrary(lua_State *L) {
     elem["yAxis"] = yAxis;
     elem["WindowResize"] = WindowResize;
     elem["WindowNavigation"] = WindowNavigation;
+
+    auto legend_location = lua.create_table();
+    legend_location["Right"] = static_cast<int>(LegendLocation::Right);
+    legend_location["Left"] = static_cast<int>(LegendLocation::Left);
+    legend_location["Bottom"] = static_cast<int>(LegendLocation::Bottom);
+    legend_location["Top"] = static_cast<int>(LegendLocation::Top);
+    legend_location["InsideTopLeft"] = static_cast<int>(LegendLocation::InsideTopLeft);
+    legend_location["InsideTopRight"] = static_cast<int>(LegendLocation::InsideTopRight);
+    legend_location["InsideBottomLeft"] = static_cast<int>(LegendLocation::InsideBottomLeft);
+    legend_location["InsideBottomRight"] = static_cast<int>(LegendLocation::InsideBottomRight);
+    legend_location["InsideTop"] = static_cast<int>(LegendLocation::InsideTop);
+    legend_location["InsideBottom"] = static_cast<int>(LegendLocation::InsideBottom);
+    legend_location["InsideLeft"] = static_cast<int>(LegendLocation::InsideLeft);
+    legend_location["InsideRight"] = static_cast<int>(LegendLocation::InsideRight);
+    elem["LegendLocation"] = legend_location;
 
     auto elem_property = lua.create_table();
     elem_property["Fill"]    = property::Fill;
