@@ -86,6 +86,28 @@ meson compile -C build plot-log-scales
 ./build/samples/plot-log-scales
 ```
 
+Legends and groups
+---
+
+[`plot-analemma`](samples/plot-analemma.cpp) draws the Sun's noontime position
+through the year. The figure-eight is the solar analemma: its horizontal axis is
+the equation of time and its vertical axis is the solar declination. A custom
+legend mixes line samples, markers, and a dashed reference sample. Reusable
+groups place the monthly dots and solstice/equinox markers in data space, while
+annotation groups keep the callout labels in screen units.
+
+```sh
+meson compile -C build plot-analemma
+./build/samples/plot-analemma
+```
+
+The same demo is available as a Lua script:
+
+```sh
+meson compile -C build lua-run
+./build/tests/lua-run samples/plot-analemma.lua
+```
+
 Animation
 ---
 
