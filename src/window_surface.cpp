@@ -1,7 +1,8 @@
 #include "window_surface.h"
 #include <climits>
 #include <cmath>
-#include <png.h>
+#include <cstddef>
+#include <stb_image_write.h>
 
 #include "colors.h"
 #include "debug_priv.h"
@@ -222,11 +223,39 @@ void window_surface::slot_refresh(unsigned index)
 
 bool window_surface::write_png(const char* file, unsigned width, unsigned height, double ratio) const
 {
+    return write_image(file, width, height, ratio, image_format::png, 90);
+}
+
+bool window_surface::write_jpeg(const char* file, unsigned width, unsigned height,
+                                double ratio, int quality) const
+{
+    return write_image(file, width, height, ratio, image_format::jpeg, quality);
+}
+
+bool window_surface::write_bmp(const char* file, unsigned width, unsigned height, double ratio) const
+{
+    return write_image(file, width, height, ratio, image_format::bmp, 90);
+}
+
+bool window_surface::write_image(const char* file, unsigned width, unsigned height, double ratio,
+                                 image_format format, int quality) const
+{
     const double pw = std::round(width * ratio);
     const double ph = std::round(height * ratio);
     if (!file || !*file || width > INT_MAX || height > INT_MAX ||
-        !(pw >= 1 && pw <= INT_MAX && ph >= 1 && ph <= INT_MAX)) {
+        !(pw >= 1 && pw <= INT_MAX && ph >= 1 && ph <= INT_MAX) ||
+        (format == image_format::jpeg && (quality < 1 || quality > 100))) {
         return false;
+    }
+
+    const std::size_t row_bytes = std::size_t(pw) * image::pixel_size;
+    const std::size_t rows = std::size_t(ph);
+    if (format == image_format::png && row_bytes + 1 > std::size_t(INT_MAX) / rows) {
+        return false;
+    }
+    if (format == image_format::bmp) {
+        const std::size_t bmp_row_bytes = (row_bytes + 3) & ~std::size_t(3);
+        if (bmp_row_bytes > (std::size_t(INT_MAX) - 54) / rows) return false;
     }
 
     window_surface output(nullptr);
@@ -248,12 +277,22 @@ bool window_surface::write_png(const char* file, unsigned width, unsigned height
     }
 
     // AGG's negative stride places the top RGB row at the allocation start.
-    png_image png{};
-    png.version = PNG_IMAGE_VERSION;
-    png.width = output.m_img.width();
-    png.height = output.m_img.height();
-    png.format = PNG_FORMAT_RGB;
-    return png_image_write_to_file(&png, file, 0, output.m_img.buf(), 0, nullptr) != 0;
+    const int image_width = int(output.m_img.width());
+    const int image_height = int(output.m_img.height());
+    const void* pixels = output.m_img.buf();
+    const auto stride = output.m_img.stride_abs();
+    switch (format) {
+    case image_format::png:
+        return stbi_write_png(file, image_width, image_height, image::pixel_size,
+                              pixels, stride) != 0;
+    case image_format::jpeg:
+        return stbi_write_jpg_strided(file, image_width, image_height, image::pixel_size,
+                                      pixels, stride, quality) != 0;
+    case image_format::bmp:
+        return stbi_write_bmp_strided(file, image_width, image_height, image::pixel_size,
+                                      pixels, stride) != 0;
+    }
+    return false;
 }
 
 void window_surface::render()

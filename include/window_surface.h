@@ -26,6 +26,8 @@ public:
     int attach(elem_plot* p, const char* slot_str);
     void split(const char* split_str);
     bool write_png(const char* file, unsigned width, unsigned height, double ratio) const;
+    bool write_jpeg(const char* file, unsigned width, unsigned height, double ratio, int quality) const;
+    bool write_bmp(const char* file, unsigned width, unsigned height, double ratio) const;
     void slot_refresh_request(unsigned index);
     std::optional<uint64_t> animation_slot_id(unsigned index) const;
     void post_animation_frame(unsigned index, uint64_t slot_id, sg_drawable_list frame);
@@ -58,6 +60,10 @@ private:
 
     agg::rect_i slot_area(unsigned index) const;
     void render_slot(plot::drawing_context& dc, plot_ref& ref, const agg::rect_i& area);
+
+    enum class image_format { png, jpeg, bmp };
+    bool write_image(const char* file, unsigned width, unsigned height, double ratio,
+                     image_format format, int quality) const;
 
     image m_img;
     window_part m_part;

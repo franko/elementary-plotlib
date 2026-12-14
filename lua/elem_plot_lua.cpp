@@ -16,6 +16,17 @@ static bool WritePng(T& obj, const char* file, unsigned w, unsigned h, sol::opti
     return obj.WritePng(file, w, h, ratio.value_or(1.0));
 }
 
+template<class T>
+static bool WriteJpeg(T& obj, const char* file, unsigned w, unsigned h,
+                      sol::optional<double> ratio, sol::optional<int> quality) {
+    return obj.WriteJpeg(file, w, h, ratio.value_or(1.0), quality.value_or(90));
+}
+
+template<class T>
+static bool WriteBmp(T& obj, const char* file, unsigned w, unsigned h, sol::optional<double> ratio) {
+    return obj.WriteBmp(file, w, h, ratio.value_or(1.0));
+}
+
 static unsigned BitOr(sol::variadic_args va) {
     unsigned r = 0;
     for (auto v : va) {
@@ -160,11 +171,15 @@ void LuaOpenLibrary(lua_State *L) {
         "Show", &Plot::Show,
         "Wait", &Plot::Wait,
         "WriteSvg", &Plot::WriteSvg,
-        "WritePng", &WritePng<Plot>
+        "WritePng", &WritePng<Plot>,
+        "WriteJpeg", &WriteJpeg<Plot>,
+        "WriteBmp", &WriteBmp<Plot>
     );
     elem.new_usertype<Window>("Window", sol::constructors<Window()>(),
         "Attach", &Window::Attach,
         "WritePng", &WritePng<Window>,
+        "WriteJpeg", &WriteJpeg<Window>,
+        "WriteBmp", &WriteBmp<Window>,
         "SetLayout", &Window::SetLayout,
         "Start", &Window::Start,
         "Wait", &Window::Wait

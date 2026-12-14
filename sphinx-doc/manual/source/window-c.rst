@@ -58,6 +58,24 @@ Window's flags
     For example for a window layout specified by ``h..`` the simple strings ``1`` or ``2`` will address respectively the first and the second slot.
     For a layout with nested subdivisions, for example, ``h(v..)(v..)`` the string ``1,2`` will address the slot in the first column and the second row.
 
+  .. c:function:: int elem_window_write_png(elem_window *win, const char *filename, unsigned width, unsigned height, double pixel_ratio)
+
+    Render the attached plots using the window layout and save them as an RGB
+    PNG image. Width and height are logical screen units; output pixels are
+    rounded after scaling by ``pixel_ratio``. This may be called before
+    :c:func:`elem_window_start`.
+
+  .. c:function:: int elem_window_write_jpeg(elem_window *win, const char *filename, unsigned width, unsigned height, double pixel_ratio, int quality)
+
+    Save the window layout as an RGB JPEG image. ``quality`` must be in the
+    range 1--100. ``pixel_ratio`` has the same meaning as for
+    :c:func:`elem_window_write_png`.
+
+  .. c:function:: int elem_window_write_bmp(elem_window *win, const char *filename, unsigned width, unsigned height, double pixel_ratio)
+
+    Save the window layout as an RGB BMP image. ``pixel_ratio`` has the same
+    meaning as for :c:func:`elem_window_write_png`.
+
 
   .. c:function:: void elem_window_slot_refresh(elem_window *win, unsigned index)
 

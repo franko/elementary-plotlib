@@ -468,6 +468,24 @@ bool Window::WritePng(const char *filename, unsigned width, unsigned height, dou
     return elem_window_write_png(window_impl_, filename, width, height, ratio);
 }
 
+bool Plot::WriteJpeg(const char *filename, unsigned width, unsigned height,
+                     double ratio, int quality) {
+    return elem_plot_write_jpeg(plot_impl_, filename, width, height, ratio, quality);
+}
+
+bool Window::WriteJpeg(const char *filename, unsigned width, unsigned height,
+                       double ratio, int quality) {
+    return elem_window_write_jpeg(window_impl_, filename, width, height, ratio, quality);
+}
+
+bool Plot::WriteBmp(const char *filename, unsigned width, unsigned height, double ratio) {
+    return elem_plot_write_bmp(plot_impl_, filename, width, height, ratio);
+}
+
+bool Window::WriteBmp(const char *filename, unsigned width, unsigned height, double ratio) {
+    return elem_window_write_bmp(window_impl_, filename, width, height, ratio);
+}
+
 bool Plot::WriteSvg(const char *filename, double width, double height) {
     return elem_plot_write_svg(plot_impl_, filename, width, height);
 }

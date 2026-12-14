@@ -163,3 +163,20 @@ Legend Locations
     Write the plot as a SVG file with the given filename, width and height.
     As in a window, titles and tick labels keep their logical font sizes. A
     smaller export may show fewer tick labels or shortened titles.
+
+  .. c:function:: int elem_plot_write_png(elem_plot *plot, const char *filename, unsigned width, unsigned height, double pixel_ratio)
+
+    Render the plot and save it as an RGB PNG image. Width and height are
+    logical screen units; the output pixel dimensions are rounded after
+    scaling by ``pixel_ratio``.
+
+  .. c:function:: int elem_plot_write_jpeg(elem_plot *plot, const char *filename, unsigned width, unsigned height, double pixel_ratio, int quality)
+
+    Save the plot as an RGB JPEG image. ``quality`` must be in the range
+    1--100. ``pixel_ratio`` has the same meaning as for
+    :c:func:`elem_plot_write_png`.
+
+  .. c:function:: int elem_plot_write_bmp(elem_plot *plot, const char *filename, unsigned width, unsigned height, double pixel_ratio)
+
+    Save the plot as an RGB BMP image. ``pixel_ratio`` has the same meaning as
+    for :c:func:`elem_plot_write_png`.

@@ -60,6 +60,24 @@ Window's flags
     For example for a window layout specified by ``h..`` the simple strings ``1`` or ``2`` will address respectively the first and the second slot.
     For a layout with nested subdivisions, for example, ``h(v..)(v..)`` the string ``1,2`` will address the slot in the first column and the second row.
 
+  .. cpp:function:: bool WritePng(const char *filename, unsigned width, unsigned height, double pixel_ratio = 1.0)
+
+    Render the attached plots using the window layout and save them as an RGB
+    PNG image. The dimensions are logical screen units; output pixels are
+    rounded after scaling by ``pixel_ratio``. This can be called before
+    :cpp:func:`Window::Start`.
+
+  .. cpp:function:: bool WriteJpeg(const char *filename, unsigned width, unsigned height, double pixel_ratio = 1.0, int quality = 90)
+
+    Save the window layout as an RGB JPEG image. ``quality`` must be in the
+    range 1--100. ``pixel_ratio`` has the same meaning as in
+    :cpp:func:`Window::WritePng`.
+
+  .. cpp:function:: bool WriteBmp(const char *filename, unsigned width, unsigned height, double pixel_ratio = 1.0)
+
+    Save the window layout as an RGB BMP image. ``pixel_ratio`` has the same
+    meaning as in :cpp:func:`Window::WritePng`.
+
 
   .. cpp:function:: void SlotRefresh(unsigned index)
 

@@ -402,6 +402,28 @@ int elem_window_write_png(elem_window *win, const char *file, unsigned w, unsign
     return win && win->get_window_surface()->write_png(file, w, h, ratio);
 }
 
+int elem_plot_write_jpeg(elem_plot *plot, const char *file, unsigned w, unsigned h,
+                         double ratio, int quality) {
+    if (!plot) return false;
+    graphics::window_surface surface(nullptr);
+    return surface.attach(plot, "") >= 0 && surface.write_jpeg(file, w, h, ratio, quality);
+}
+
+int elem_window_write_jpeg(elem_window *win, const char *file, unsigned w, unsigned h,
+                           double ratio, int quality) {
+    return win && win->get_window_surface()->write_jpeg(file, w, h, ratio, quality);
+}
+
+int elem_plot_write_bmp(elem_plot *plot, const char *file, unsigned w, unsigned h, double ratio) {
+    if (!plot) return false;
+    graphics::window_surface surface(nullptr);
+    return surface.attach(plot, "") >= 0 && surface.write_bmp(file, w, h, ratio);
+}
+
+int elem_window_write_bmp(elem_window *win, const char *file, unsigned w, unsigned h, double ratio) {
+    return win && win->get_window_surface()->write_bmp(file, w, h, ratio);
+}
+
 int elem_plot_write_svg(elem_plot *plot, const char *filename, double width, double height) {
     FILE *svg_file = fopen(filename, "w");
     if (!svg_file) {

@@ -156,6 +156,23 @@ Plot
 
     Write the plot as a SVG file with the given filename, width and height.
 
+  .. cpp:function:: bool WritePng(const char *filename, unsigned width, unsigned height, double pixel_ratio = 1.0)
+
+    Render the plot and save it as an RGB PNG image. The dimensions are logical
+    screen units; the output pixel dimensions are rounded after scaling by
+    ``pixel_ratio``.
+
+  .. cpp:function:: bool WriteJpeg(const char *filename, unsigned width, unsigned height, double pixel_ratio = 1.0, int quality = 90)
+
+    Save the plot as an RGB JPEG image. ``quality`` must be in the range
+    1--100; larger values produce larger files with less compression.
+    ``pixel_ratio`` has the same meaning as in :cpp:func:`Plot::WritePng`.
+
+  .. cpp:function:: bool WriteBmp(const char *filename, unsigned width, unsigned height, double pixel_ratio = 1.0)
+
+    Save the plot as an RGB BMP image. ``pixel_ratio`` has the same meaning as
+    in :cpp:func:`Plot::WritePng`.
+
 
 Drawing Properties
 ------------------

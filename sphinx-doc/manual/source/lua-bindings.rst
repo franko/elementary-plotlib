@@ -31,6 +31,9 @@ The functions described below are C/C++ functions that loads the Elementary Plot
 
     local window = elem.Window.new()
     window:Attach(plot, "")
+    window:WritePng("plot.png", 640, 480, 2.0)
+    window:WriteJpeg("plot.jpg", 640, 480, 2.0, 90)
+    window:WriteBmp("plot.bmp", 640, 480, 2.0)
 
     window:Start(640, 480, elem.WindowResize)
     elem.utils.Sleep(4)

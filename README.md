@@ -86,6 +86,20 @@ meson compile -C build plot-log-scales
 ./build/samples/plot-log-scales
 ```
 
+PNG, JPEG, and BMP export
+---
+
+[`plot-png-export`](samples/plot-png-export.cpp) opens a sine-and-cosine plot
+and saves `plot-png-output.png`, `plot-jpeg-output.jpg`, and
+`plot-bmp-output.bmp` at 2x resolution before showing the window. Run it from
+the repository root to leave the images there; close the window to exit the
+program. JPEG quality is set to 90.
+
+```sh
+meson compile -C build plot-png-export
+./build/samples/plot-png-export
+```
+
 Legends and groups
 ---
 

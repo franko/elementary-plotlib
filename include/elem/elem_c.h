@@ -224,9 +224,14 @@ void elem_plot_clear_legend(elem_plot *plot, int location);
 void elem_plot_show(elem_plot *plot, unsigned width, unsigned height, unsigned flags);
 void elem_plot_wait(elem_plot *plot);
 int elem_plot_write_svg(elem_plot *plot, const char *filename, double width, double height);
-// Logical dimensions; output pixels are rounded after scaling by pixel_ratio.
+/* Export dimensions are logical; output pixels are rounded after scaling by pixel_ratio. */
 int elem_plot_write_png(elem_plot *plot, const char *filename, unsigned width, unsigned height, double pixel_ratio);
 int elem_window_write_png(elem_window *win, const char *filename, unsigned width, unsigned height, double pixel_ratio);
+// JPEG quality must be in the range [1, 100].
+int elem_plot_write_jpeg(elem_plot *plot, const char *filename, unsigned width, unsigned height, double pixel_ratio, int quality);
+int elem_window_write_jpeg(elem_window *win, const char *filename, unsigned width, unsigned height, double pixel_ratio, int quality);
+int elem_plot_write_bmp(elem_plot *plot, const char *filename, unsigned width, unsigned height, double pixel_ratio);
+int elem_window_write_bmp(elem_window *win, const char *filename, unsigned width, unsigned height, double pixel_ratio);
 
 elem_window *elem_window_new();
 elem_window *elem_window_new_with_layout(const char *fmt);
