@@ -6,7 +6,6 @@
 #include "window_close_callback.h"
 #include "window_flags.h"
 #include "window_surface.h"
-#include "debug_priv.h"
 
 class elem_window_close_callback : public window_close_callback {
 public:
@@ -60,10 +59,7 @@ public:
     }
 
     void start(unsigned width, unsigned height, unsigned flags) override {
-        if (!graphics::fonts_initialized) {
-            debug_log(1, "fonts not initialized, performing initialization");
-            graphics::initialize_fonts();
-        }
+        graphics::initialize_fonts();
         retain();
         auto callback = new elem_window_close_callback{*this};
         m_window.start(width, height, flags, callback);

@@ -6,6 +6,7 @@
 #include <string>
 
 #include "render_config.h"
+#include "debug_priv.h"
 #include "fatal.h"
 
 #ifndef DISABLE_GAMMA_CORR
@@ -19,7 +20,7 @@ graphics::gamma_type graphics::gamma(1.5);
 // Some people may notice colorer fringes but fonts looks sharper.
 agg::lcd_distribution_lut graphics::subpixel_lut(0.448, 0.184, 0.092);
 
-thread_local bool graphics::fonts_initialized = false;
+static thread_local bool fonts_initialized = false;
 static thread_local agg::font_engine_freetype_int32 font_eng;
 static thread_local agg::font_cache_manager<agg::font_engine_freetype_int32> font_man(font_eng);
 
@@ -89,6 +90,7 @@ int graphics::initialize_fonts()
 {
     if (fonts_initialized)
         return 0;
+    debug_log(1, "fonts not initialized, performing initialization");
     static const std::string font_name = [] {
         const char* path = graphics::get_font_name();
         if (!path)

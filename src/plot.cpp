@@ -192,9 +192,8 @@ bool plot::valid_view(const agg::rect_d& view, axis_scales scales)
 plot_render_info plot::draw_virtual_canvas(canvas_type& canvas, const agg::trans_affine& slot,
                                           const plot_view& view)
 {
-    if (!fonts_initialized &&
-        (m_x_axis.active || m_y_axis.active || !str_is_null(&m_title) ||
-         !str_is_null(&m_x_axis.title) || !str_is_null(&m_y_axis.title))) {
+    if (m_x_axis.active || m_y_axis.active || !str_is_null(&m_title) ||
+        !str_is_null(&m_x_axis.title) || !str_is_null(&m_y_axis.title)) {
         initialize_fonts();
     }
     before_draw();
