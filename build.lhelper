@@ -3,4 +3,12 @@ cxx = getenv("CXX") or "g++"
 
 build_type = getenv("BUILD_TYPE") or "Release"
 
-packages = {"sdl2 -render -opengl -threads", "luajit", "libagg", "freetype2", "sol2", "stb_image_write"}
+enable_lua = false
+
+packages = {"sdl2 -render -opengl -threads", "libagg", "freetype2", "stb_image_write"}
+
+if enable_lua then
+  for _, v in ipairs {"sol2", "luajit"} do
+    packages[#packages + 1] = v
+  end
+end
