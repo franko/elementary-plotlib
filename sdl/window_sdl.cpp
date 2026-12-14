@@ -268,7 +268,11 @@ void window_sdl::event_loop(status_notifier<task_status> *initialization) {
                 } else if (event.user.code == kCreateWindow) {
                     complete_notify<window_create_message> *create = (complete_notify<window_create_message> *) event.user.data1;
                     window_create_message& message = create->message();
-                    Uint32 window_flags = SDL_WINDOW_ALLOW_HIGHDPI | (message.flags & graphics::window_resize ? SDL_WINDOW_RESIZABLE : 0);
+                    // Keep the native window hidden until its first complete frame
+                    // has been rendered. Otherwise the desktop can show the empty
+                    // window before the SHOWN event drives the initial resize/render.
+                    Uint32 window_flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_ALLOW_HIGHDPI |
+                                          (message.flags & graphics::window_resize ? SDL_WINDOW_RESIZABLE : 0);
 #if __APPLE__
                     window_flags |= SDL_WINDOW_METAL;
 #else
@@ -287,6 +291,8 @@ void window_sdl::event_loop(status_notifier<task_status> *initialization) {
                     message.this_window->setup_sdl_window(window);
                     message.this_window->register_window(window, message.callback);
                     message.return_code = window_create_message::success;
+                    message.this_window->resize_window();
+                    SDL_ShowWindow(window);
                     // On macOS the plotting window will not be raised if we don't
                     // explicitly call the SDL_RaiseWindow function.
                     SDL_RaiseWindow(window);
