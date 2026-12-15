@@ -33,6 +33,7 @@
 #include "legend.h"
 #include "text.h"
 #include "plot_axis.h"
+#include "elem/elem_c.h"
 
 #include "agg_array.h"
 #include "agg_bounding_rect.h"
@@ -173,7 +174,7 @@ public:
             m_need_redraw(source.m_need_redraw), m_rect(source.m_rect),
             m_changes_accu(source.m_changes_accu), m_changes_pending(source.m_changes_pending),
             m_layers(1),
-            m_title(source.m_title), m_x_axis(source.m_x_axis), m_y_axis(source.m_y_axis),
+            m_title(source.m_title), m_x_axis(source.m_x_axis), m_y_axis(source.m_y_axis), m_theme(source.m_theme),
             m_auto_limits(source.m_auto_limits), m_limits_explicit(source.m_limits_explicit),
             m_bbox_updated(source.m_bbox_updated),
             m_layout_dirty(source.m_layout_dirty),
@@ -261,6 +262,9 @@ public:
         m_x_axis.grid = m_y_axis.grid = enabled;
         invalidate_layout();
     }
+
+    void set_theme(const elem_plot_theme& theme) { m_theme = theme; invalidate_layout(); }
+    elem_plot_theme theme() const { return m_theme; }
 
     axis_scales scales() const { return {m_x_axis.logarithmic, m_y_axis.logarithmic}; }
 
@@ -467,6 +471,7 @@ private:
     str m_title;
 
     axis m_x_axis, m_y_axis;
+    elem_plot_theme m_theme{0xffffffff, 0x000000ff, 0x000000ff, 0x000000ff, 0xd3d3d3ff, 0xedededff};
     std::unique_ptr<legend> m_legend[plot_legend_location_count];
 
     bool m_auto_limits;

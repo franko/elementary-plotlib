@@ -90,10 +90,15 @@ measured_title fit_title(const str& content, double size, double angle,
     return best;
 }
 
-void draw_title(virtual_canvas& canvas, text* title)
+agg::rgba8 theme_color(elem_color c)
+{
+    return agg::rgba8(c >> 24, (c >> 16) & 255, (c >> 8) & 255, c & 255);
+}
+
+void draw_title(virtual_canvas& canvas, text* title, agg::rgba8 color)
 {
     if (title) {
-        canvas.draw(*title, colors::black());
+        canvas.draw(*title, color);
     }
 }
 
@@ -109,7 +114,7 @@ plot::plot(const plot& source, const drawing_context&) :
     m_need_redraw(source.m_need_redraw), m_rect(source.m_rect),
     m_changes_accu(source.m_changes_accu), m_changes_pending(source.m_changes_pending),
     m_layers(source.m_layers),
-    m_title(source.m_title), m_x_axis(source.m_x_axis), m_y_axis(source.m_y_axis),
+    m_title(source.m_title), m_x_axis(source.m_x_axis), m_y_axis(source.m_y_axis), m_theme(source.m_theme),
     m_auto_limits(source.m_auto_limits), m_limits_explicit(source.m_limits_explicit),
     m_bbox_updated(source.m_bbox_updated),
     m_layout_dirty(source.m_layout_dirty),
@@ -209,9 +214,22 @@ plot_render_info plot::draw_virtual_canvas(canvas_type& canvas, const agg::trans
     plot_layout layout = compute_plot_layout(slot, data, override_view ? &x_units : nullptr,
                                              override_view ? &y_units : nullptr, view);
     const agg::rect_i clip = rect_of_slot_matrix<int>(slot);
+    // Fill each plot's own slot, including its margins and outside legends.
+    if (m_theme.background != 0xffffffff) {
+        sg_path background;
+        auto& box = background.self();
+        box.move_to(slot.tx, slot.ty);
+        box.line_to(slot.tx + slot.sx, slot.ty);
+        box.line_to(slot.tx + slot.sx, slot.ty + slot.sy);
+        box.line_to(slot.tx, slot.ty + slot.sy);
+        box.close_polygon();
+        canvas.clip_logical_area(clip);
+        canvas.draw(background, theme_color(m_theme.background));
+        canvas.reset_clipping();
+    }
     if (layout.title) {
         canvas.clip_logical_area(clip);
-        draw_title(canvas, layout.title.get());
+        draw_title(canvas, layout.title.get(), theme_color(m_theme.title));
         canvas.reset_clipping();
     }
     plot_render_info info;
@@ -231,13 +249,13 @@ plot_render_info plot::draw_virtual_canvas(canvas_type& canvas, const agg::trans
         draw_outside_legends(canvas, layout, clip);
         canvas.clip_logical_area(clip);
         if (m_x_axis.grid) {
-            layout.x_ticks.draw_grid(canvas, active_area);
-            layout.y_ticks.draw_grid(canvas, active_area);
+            layout.x_ticks.draw_grid(canvas, active_area, theme_color(m_theme.major_grid), theme_color(m_theme.minor_grid));
+            layout.y_ticks.draw_grid(canvas, active_area, theme_color(m_theme.major_grid), theme_color(m_theme.minor_grid));
         }
-        layout.x_ticks.draw(canvas, active_area);
-        layout.y_ticks.draw(canvas, active_area);
-        draw_title(canvas, layout.x_title.get());
-        draw_title(canvas, layout.y_title.get());
+        layout.x_ticks.draw(canvas, active_area, theme_color(m_theme.labels));
+        layout.y_ticks.draw(canvas, active_area, theme_color(m_theme.labels));
+        draw_title(canvas, layout.x_title.get(), theme_color(m_theme.title));
+        draw_title(canvas, layout.y_title.get(), theme_color(m_theme.title));
         canvas.reset_clipping();
         draw_elements(canvas, info);
         draw_inside_legends(canvas, active_area, clip, nullptr, info.interactive_clip);
@@ -375,8 +393,8 @@ void plot::layout_axes(plot_layout& layout, const agg::trans_affine& area,
                       const agg::trans_affine& data, const units* x_units, const units* y_units,
                       const plot_view& view)
 {
-    layout.x_ticks = m_x_axis.prepare(data, tick_label_size, x_units);
-    layout.y_ticks = m_y_axis.prepare(data, tick_label_size, y_units);
+    layout.x_ticks = m_x_axis.prepare(data, tick_label_size, x_units, theme_color(m_theme.axis));
+    layout.y_ticks = m_y_axis.prepare(data, tick_label_size, y_units, theme_color(m_theme.axis));
     auto x_title = fit_title(m_x_axis.title, axis_title_size, 0.0, area.sx, area.sy);
     auto y_title = fit_title(m_y_axis.title, axis_title_size, M_PI / 2.0, area.sx, area.sy);
 

@@ -53,7 +53,7 @@ void axis::get_limits(double low, double high, double& x1, double& x2) const
 }
 
 axis_layout axis::prepare(const agg::trans_affine& m, double label_size,
-                          const units* view_units) const
+                          const units* view_units, agg::rgba8 color) const
 {
     axis_layout layout(dir);
     if (!active) {
@@ -84,7 +84,7 @@ axis_layout axis::prepare(const agg::trans_affine& m, double label_size,
     }
     auto scaled = std::make_unique<graphics::transform::scaling>(path.get());
     path.release();
-    layout.m_marks.add_stroke(scaled.release(), colors::black(), 1.0, property::outline);
+    layout.m_marks.add_stroke(scaled.release(), color, 1.0, property::outline);
     return layout;
 }
 
@@ -318,23 +318,23 @@ axis_layout::margins axis_layout::measure(double length, double max_label_length
     return result;
 }
 
-void axis_layout::draw_grid(virtual_canvas& canvas, const agg::trans_affine& area)
+void axis_layout::draw_grid(virtual_canvas& canvas, const agg::trans_affine& area, agg::rgba8 major, agg::rgba8 minor)
 {
     sg_composite lines;
-    auto stroke = [&](const agg::path_storage& source, int gray) {
+    auto stroke = [&](const agg::path_storage& source, agg::rgba8 color) {
         if (!source.total_vertices()) return;
         auto path = std::make_unique<sg_path>();
         path->self() = source;
         auto scaled = std::make_unique<graphics::transform::scaling>(path.get());
         path.release();
-        lines.add_stroke(scaled.release(), agg::rgba8(gray, gray, gray), 1.0, property::outline);
+        lines.add_stroke(scaled.release(), color, 1.0, property::outline);
     };
-    stroke(m_minor_grid, 237);
-    stroke(m_major_grid, 211);
+    stroke(m_minor_grid, minor);
+    stroke(m_major_grid, major);
     lines.draw(canvas, area);
 }
 
-void axis_layout::draw(virtual_canvas& canvas, const agg::trans_affine& area)
+void axis_layout::draw(virtual_canvas& canvas, const agg::trans_affine& area, agg::rgba8 labels)
 {
     const bool horizontal = m_direction == x_axis;
     const agg::trans_affine marks_transform(horizontal ? area.sx : 1.0, 0.0, 0.0,
@@ -346,7 +346,7 @@ void axis_layout::draw(virtual_canvas& canvas, const agg::trans_affine& area)
             const double x = horizontal ? item.position * area.sx : item.offset;
             const double y = horizontal ? item.offset : item.position * area.sy;
             item.value->set_point(area.tx + x, area.ty + y);
-            canvas.draw(*item.value, colors::black());
+            canvas.draw(*item.value, labels);
         }
     }
 }

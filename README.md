@@ -221,3 +221,25 @@ Below an example that show a customized pipeline to render a path:
 Another example to show different rendering options:
 
 ![Plot custom pipeline](https://github.com/franko/elementary-plotlib/blob/master/doc/libcanvas-rendering-options.png).
+# Plot color themes
+
+Each plot has its own theme. The default retains the original white background,
+black text and axes, and gray grids. Four presets are provided: `Default`,
+`Dark`, `Slate`, and `Cream`. Customize individual colors after selecting one:
+
+```cpp
+auto theme = elem::Theme(elem::ThemePreset::Dark);
+theme.major_grid = elem::color::RGB(80, 90, 100);
+plot.SetTheme(theme);
+```
+
+The C API provides `elem_plot_theme_preset`, `elem_plot_set_theme`, and
+`elem_plot_get_theme`. Colors are packed as `0xRRGGBBAA`; the background must
+be opaque. Theme changes apply to the plot slot, titles, axis lines, tick
+labels, and grid lines. Explicit colors in data, annotations, and legend
+entries are not changed. White backgrounds retain the existing transparent
+SVG behavior; non-white backgrounds are included in SVG and raster exports.
+
+For an interactive example, change `selected_theme` in `samples/plot-theme.cpp`,
+then rebuild and run the `plot-theme` sample.
+

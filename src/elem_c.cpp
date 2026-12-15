@@ -277,6 +277,35 @@ void elem_plot_clear_layer(elem_plot *plot) {
     plot_update_windows_and_commit(plot);
 }
 
+bool elem_plot_theme_preset(int preset, elem_plot_theme *theme) {
+    if (!theme) return false;
+    switch (preset) {
+    case elem_theme_default: *theme = {0xffffffff, 0x000000ff, 0x000000ff, 0x000000ff, 0xd3d3d3ff, 0xedededff}; break;
+    case elem_theme_dark: *theme = {0x202124ff, 0xf1f3f4ff, 0xbdc1c6ff, 0xe8eaedff, 0x5f6368ff, 0x393c40ff}; break;
+    case elem_theme_slate: *theme = {0x253448ff, 0xf4f7fbff, 0xa9bacdff, 0xdce6f0ff, 0x52667eff, 0x394b60ff}; break;
+    case elem_theme_cream: *theme = {0xfaf6ebff, 0x40372bff, 0x675a49ff, 0x514638ff, 0xd7c9b3ff, 0xebe2d3ff}; break;
+    default: return false;
+    }
+    return true;
+}
+
+bool elem_plot_set_theme(elem_plot *plot, const elem_plot_theme *theme) {
+    if (!plot || !theme || (theme->background & 255) != 255) return false;
+    {
+        graphics::plot::drawing_context dc(*plot);
+        plot->set_theme(*theme);
+    }
+    plot_update_windows_and_commit(plot);
+    return true;
+}
+
+bool elem_plot_get_theme(elem_plot *plot, elem_plot_theme *theme) {
+    if (!plot || !theme) return false;
+    graphics::plot::drawing_context dc(*plot);
+    *theme = plot->theme();
+    return true;
+}
+
 void elem_plot_set_grid(elem_plot *plot, bool enabled) {
     if (!plot) return;
     {

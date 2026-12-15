@@ -29,8 +29,8 @@ public:
     void clear_labels() { m_rows.clear(); }
     margins measure(double length, double max_label_length,
                     double gutter_limit = std::numeric_limits<double>::infinity()) const;
-    void draw_grid(virtual_canvas& canvas, const agg::trans_affine& area);
-    void draw(virtual_canvas& canvas, const agg::trans_affine& area);
+    void draw_grid(virtual_canvas& canvas, const agg::trans_affine& area, agg::rgba8 major, agg::rgba8 minor);
+    void draw(virtual_canvas& canvas, const agg::trans_affine& area, agg::rgba8 labels);
 
 private:
     friend class axis;
@@ -120,7 +120,7 @@ public:
     void get_limits(double xin1, double xin2, double& x1, double& x2) const;
 
     axis_layout prepare(const agg::trans_affine& m, double label_size,
-                        const units* view_units = nullptr) const;
+                        const units* view_units = nullptr, agg::rgba8 color = agg::rgba8(0, 0, 0)) const;
 
 private:
     double tick_position(double value, const agg::trans_affine& m) const;

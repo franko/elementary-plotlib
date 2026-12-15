@@ -81,6 +81,15 @@ enum {
 
 typedef uint32_t elem_color;
 
+/* Colors use 0xRRGGBBAA. Background must be opaque. */
+typedef struct elem_plot_theme {
+    elem_color background, title, axis, labels, major_grid, minor_grid;
+} elem_plot_theme;
+
+enum elem_theme_preset { elem_theme_default, elem_theme_dark, elem_theme_slate, elem_theme_cream };
+/* Returns false for an unknown preset or a null output pointer. */
+bool elem_plot_theme_preset(int preset, elem_plot_theme *theme);
+
 struct elem_rectangle {
     float x1, y1, x2, y2;
 };
@@ -202,6 +211,9 @@ bool elem_plot_set_axis_logarithmic(elem_plot *plot, int axis, bool logarithmic)
 void elem_plot_set_limits(elem_plot *plot, float x0, float y0, float x1, float y1);
 void elem_plot_set_clip_mode(elem_plot *plot, bool flag);
 void elem_plot_set_grid(elem_plot *plot, bool enabled);
+/* Themes are copied per plot; an invalid (non-opaque) background is rejected. */
+bool elem_plot_set_theme(elem_plot *plot, const elem_plot_theme *theme);
+bool elem_plot_get_theme(elem_plot *plot, elem_plot_theme *theme);
 void elem_plot_enable_label_format(elem_plot *plot, int axis, const char *fmt);
 void elem_plot_commit_pending_draw(elem_plot *plot_object);
 bool elem_plot_push_layer(elem_plot *plot);

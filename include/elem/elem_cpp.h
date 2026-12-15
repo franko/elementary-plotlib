@@ -41,10 +41,18 @@
 
 // Forward declaration of C API objects.
 #include "elem/elem_c_forward.h"
+#include "elem/elem_c.h"
 
 namespace elem {
 
 typedef uint32_t Color;
+using PlotTheme = elem_plot_theme;
+enum class ThemePreset { Default, Dark, Slate, Cream };
+inline PlotTheme Theme(ThemePreset preset) {
+    PlotTheme result{};
+    elem_plot_theme_preset(static_cast<int>(preset), &result);
+    return result;
+}
 
 namespace color {
 enum : uint32_t { Red = 0xB40000FF, Green = 0x00CC00ff, Blue = 0x0000B4FF, Yellow = 0xF5FE00FF, Black = 0x000000FF, Gray = 0xBBBBBBFF, White = 0xFFFFFFFF, None = 0 };
@@ -366,6 +374,8 @@ public:
     void SetClipMode(bool flag);
     // Draw grid lines at axis ticks, including lighter minor log ticks. Off by default.
     void SetGrid(bool enabled = true);
+    bool SetTheme(const PlotTheme& theme);
+    PlotTheme GetTheme() const;
     void SetLimits(float x1, float y1, float x2, float y2);
     // Base-10 log scaling. Returns false if existing explicit limits are incompatible.
     bool SetAxisLogarithmic(Axis axis, bool logarithmic = true);

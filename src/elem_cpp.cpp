@@ -393,6 +393,16 @@ void Plot::SetGrid(bool enabled) {
     elem_plot_set_grid(plot_impl_, enabled);
 }
 
+bool Plot::SetTheme(const PlotTheme& theme) {
+    return elem_plot_set_theme(plot_impl_, &theme);
+}
+
+PlotTheme Plot::GetTheme() const {
+    PlotTheme theme{};
+    elem_plot_get_theme(plot_impl_, &theme);
+    return theme;
+}
+
 bool Plot::SetAxisLogarithmic(Axis axis, bool logarithmic) {
     return elem_plot_set_axis_logarithmic(plot_impl_, axis, logarithmic);
 }
