@@ -33,6 +33,7 @@
 #include <cmath>
 #include <functional>
 #include <initializer_list>
+#include <string>
 #include <utility>
 #include <vector>
 #include <cstdint>
@@ -377,8 +378,13 @@ public:
     bool SetTheme(const PlotTheme& theme);
     PlotTheme GetTheme() const;
     void SetLimits(float x1, float y1, float x2, float y2);
-    // Base-10 log scaling. Returns false if existing explicit limits are incompatible.
+    // Base-10 log scaling. Returns false if explicit limits or custom ticks are incompatible.
     bool SetAxisLogarithmic(Axis axis, bool logarithmic = true);
+    // Copies labels and positions; a zero count selects no ticks. Invalid counts,
+    // labels or positions leave the axis unchanged (see elem_plot_set_axis_ticks).
+    bool SetAxisTicks(Axis axis, const std::vector<double>& positions,
+                      const std::vector<std::string>& labels);
+    bool ResetAxisTicks(Axis axis);
     void SetAxisLabelsAngle(const Axis& axis, float angle);
     void EnableLabelFormat(const Axis& axis, const char *fmt);
     void CommitPendingDraw();

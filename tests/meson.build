@@ -7,6 +7,10 @@ foreach name : ['drawable', 'geometry-copy', 'plot-storage', 'group', 'legend', 
     test(name, regression, suite: 'core')
 endforeach
 
+custom_ticks_test = executable('test-custom-ticks', ['test-custom-ticks.cpp', 'test-custom-ticks-c.c'],
+    dependencies: libelemwin_dep, cpp_args: libelem_cflags, c_args: libelem_cflags)
+test('custom-ticks', custom_ticks_test, suite: 'core')
+
 foreach name : ['public-ownership', 'public-group']
     public_api = executable('test-' + name, 'test-' + name + '.cpp',
         dependencies: libelemwin_dep,

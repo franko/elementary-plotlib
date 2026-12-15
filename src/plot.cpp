@@ -653,6 +653,11 @@ bool plot::set_axis_logarithmic(axis_e dir, bool logarithmic)
     if (ax.logarithmic == logarithmic) {
         return true;
     }
+    if (logarithmic && ax.use_categories) {
+        for (size_t i = 0; i < ax.categories.size(); ++i) {
+            if (!(ax.categories[i].value > 0)) return false;
+        }
+    }
     if (logarithmic && m_limits_explicit && m_rect.is_defined()) {
         const auto& r = m_rect.rect();
         const double low = dir == x_axis ? r.x1 : r.y1;
@@ -669,6 +674,28 @@ bool plot::set_axis_logarithmic(axis_e dir, bool logarithmic)
     update_units();
     invalidate_layout();
     return true;
+}
+
+bool plot::set_axis_ticks(axis_e dir, const double* positions, const char* const* labels, size_t count)
+{
+    auto& ax = get_axis(dir);
+    if (count && (!positions || !labels)) return false;
+    for (size_t i = 0; i < count; ++i) {
+        if (!labels[i] || !std::isfinite(positions[i]) || (ax.logarithmic && positions[i] <= 0))
+            return false;
+    }
+    category_map replacement;
+    for (size_t i = 0; i < count; ++i) replacement.add_item(positions[i], labels[i]);
+    ax.categories.swap(replacement);
+    ax.use_categories = true;
+    invalidate_layout();
+    return true;
+}
+
+void plot::reset_axis_ticks(axis_e dir)
+{
+    disable_categories(dir);
+    invalidate_layout();
 }
 
 bool plot::push_layer()

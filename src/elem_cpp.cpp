@@ -407,6 +407,19 @@ bool Plot::SetAxisLogarithmic(Axis axis, bool logarithmic) {
     return elem_plot_set_axis_logarithmic(plot_impl_, axis, logarithmic);
 }
 
+bool Plot::SetAxisTicks(Axis axis, const std::vector<double>& positions,
+                        const std::vector<std::string>& labels) {
+    if (positions.size() != labels.size()) return false;
+    std::vector<const char*> texts;
+    texts.reserve(labels.size());
+    for (const auto& label : labels) texts.push_back(label.c_str());
+    return elem_plot_set_axis_ticks(plot_impl_, axis, positions.data(), positions.size(), texts.data(), texts.size());
+}
+
+bool Plot::ResetAxisTicks(Axis axis) {
+    return elem_plot_reset_axis_ticks(plot_impl_, axis);
+}
+
 void Plot::SetAxisLabelsAngle(const Axis& axis, float angle) {
     elem_plot_set_label_angle(plot_impl_, axis, angle);
 }

@@ -104,6 +104,24 @@ meson compile -C build plot-log-scales
 ./build/samples/plot-log-scales
 ```
 
+Custom ticks
+---
+
+`Plot::SetAxisTicks` replaces ticks on either axis with copied labels at numeric
+data positions; `Plot::ResetAxisTicks` restores automatic ticks. The C equivalents
+are `elem_plot_set_axis_ticks` and `elem_plot_reset_axis_ticks`. Positions must
+be finite and, on logarithmic axes, positive. Labels can be thinned when they
+overlap; ticks outside the visible range are not drawn.
+
+[`plot-custom-ticks`](samples/plot-custom-ticks.cpp) shows the original labels,
+replacements, and restored automatic ticks in three panels. Check that the gap
+from 2 to 10 is eight times the gap from 1 to 2 on the linear x axis.
+
+```sh
+meson compile -C build plot-custom-ticks
+./build/samples/plot-custom-ticks
+```
+
 PNG, JPEG, and BMP export
 ---
 

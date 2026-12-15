@@ -257,6 +257,8 @@ public:
     bool set_limits(const agg::rect_d& r);
     void unset_limits();
     bool set_axis_logarithmic(axis_e dir, bool logarithmic);
+    bool set_axis_ticks(axis_e dir, const double* positions, const char* const* labels, size_t count);
+    void reset_axis_ticks(axis_e dir);
 
     void set_grid(bool enabled) {
         m_x_axis.grid = m_y_axis.grid = enabled;

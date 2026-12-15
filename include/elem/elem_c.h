@@ -31,6 +31,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <stdbool.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -206,8 +207,17 @@ void elem_plot_set_y_axis_title(elem_plot *plot, const char *title);
 void elem_plot_set_label_angle(elem_plot *plot, int axis, float angle);
 /* Enable a base-10 log scale for elem_x_axis or elem_y_axis, or restore
    linear scaling. Returns false for an invalid axis or incompatible explicit
-   limits. Log limits are supplied in data units and must be positive. */
+   limits or custom ticks. Log limits and ticks use positive data units. */
 bool elem_plot_set_axis_logarithmic(elem_plot *plot, int axis, bool logarithmic);
+/* Replace all ticks on an axis. Positions and labels are copied; counts must
+   match, positions must be finite (and positive on log axes), and labels must
+   not be null. A zero count selects no ticks. Returns false without changing
+   the axis on invalid input or allocation failure. Labels may be thinned to
+   avoid overlap. Custom ticks do not change plot limits. */
+bool elem_plot_set_axis_ticks(elem_plot *plot, int axis, const double *positions, size_t position_count,
+                              const char *const *labels, size_t label_count);
+/* Restore automatically generated ticks. Returns false for an invalid axis. */
+bool elem_plot_reset_axis_ticks(elem_plot *plot, int axis);
 void elem_plot_set_limits(elem_plot *plot, float x0, float y0, float x1, float y1);
 void elem_plot_set_clip_mode(elem_plot *plot, bool flag);
 void elem_plot_set_grid(elem_plot *plot, bool enabled);

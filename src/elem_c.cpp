@@ -440,6 +440,30 @@ int elem_window_write_png(elem_window *win, const char *file, unsigned w, unsign
     return win && win->get_window_surface()->write_png(file, w, h, ratio);
 }
 
+bool elem_plot_set_axis_ticks(elem_plot *plot, int axis, const double *positions, size_t position_count,
+                              const char *const *labels, size_t label_count) {
+    if (!plot || (axis != elem_x_axis && axis != elem_y_axis) || position_count != label_count) return false;
+    try {
+        graphics::plot::drawing_context dc(*plot);
+        if (!plot->set_axis_ticks(axis == elem_x_axis ? graphics::x_axis : graphics::y_axis,
+                                  positions, labels, position_count)) return false;
+    } catch (const std::bad_alloc&) {
+        return false;
+    }
+    plot_update_windows_and_commit(plot);
+    return true;
+}
+
+bool elem_plot_reset_axis_ticks(elem_plot *plot, int axis) {
+    if (!plot || (axis != elem_x_axis && axis != elem_y_axis)) return false;
+    {
+        graphics::plot::drawing_context dc(*plot);
+        plot->reset_axis_ticks(axis == elem_x_axis ? graphics::x_axis : graphics::y_axis);
+    }
+    plot_update_windows_and_commit(plot);
+    return true;
+}
+
 int elem_plot_write_jpeg(elem_plot *plot, const char *file, unsigned w, unsigned h,
                          double ratio, int quality) {
     if (!plot) return false;

@@ -65,11 +65,11 @@ axis_layout axis::prepare(const agg::trans_affine& m, double label_size,
     const bool horizontal = dir == x_axis;
     marks.move_to(0.0, 0.0);
     marks.line_to(horizontal ? 1.0 : 0.0, horizontal ? 0.0 : 1.0);
-    if (m_comp_labels) {
-        prepare_factor_ticks(layout, marks, m, label_size);
-    } else if (use_categories) {
+    if (use_categories) {
         category_map::iterator labels(categories);
         prepare_ticks(layout, marks, labels, m, label_size);
+    } else if (m_comp_labels) {
+        prepare_factor_ticks(layout, marks, m, label_size);
     } else if (logarithmic) {
         prepare_log_ticks(layout, marks, m, label_size);
     } else {

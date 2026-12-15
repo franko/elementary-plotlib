@@ -1,16 +1,16 @@
 #pragma once
 
-#include "strpp.h"
 #include "units.h"
-#include "utils.h"
+#include <string>
+#include <vector>
 
 struct category_item {
     double value;
-    str text;
+    std::string text;
     category_item(double v, const char*t) : value(v), text(t) {}
 };
 
-class category_map : public ptr_list<category_item> {
+class category_map {
 
     typedef category_item item;
 
@@ -24,22 +24,27 @@ public:
             if (m_index >= m_cat.size())
                 return false;
 
-            item* it = m_cat[m_index];
-            val = it->value;
-            text = it->text.cstr();
+            const item& it = m_cat.m_items[m_index];
+            val = it.value;
+            text = it.text.c_str();
             m_index++;
             return true;
         }
 
     private:
-        unsigned m_index;
+        size_t m_index;
         const category_map& m_cat;
     };
 
 public:
-    category_map() : ptr_list<category_item>() { }
-
     void add_item(double v, const char* name) {
-        add(new item(v, name));
+        m_items.emplace_back(v, name);
     }
+    size_t size() const { return m_items.size(); }
+    void clear() { m_items.clear(); }
+    void swap(category_map& other) { m_items.swap(other.m_items); }
+    const item& operator[](size_t index) const { return m_items[index]; }
+
+private:
+    std::vector<item> m_items;
 };
