@@ -151,6 +151,18 @@ void LuaOpenLibrary(lua_State *L) {
             return p.AutoLegend(static_cast<LegendLocation>(location.value_or(elem_plot_right)));
         },
         "MakeLegend", &Plot::MakeLegend,
+        "AddHistogram", [](Plot& p, sol::table samples, sol::optional<sol::table> opts) {
+            HistogramOptions options;
+            if (opts) {
+                auto t = *opts;
+                if (auto n = t.get<sol::optional<size_t>>("bins")) options.Bins(*n);
+                if (auto v = t.get<sol::optional<sol::table>>("edges")) options.Edges(sequence<double>(*v));
+                if (auto d = t.get<sol::optional<bool>>("density")) options.Density(*d);
+                if (auto label = t.get<sol::optional<std::string>>("label")) options.Label(*label);
+                if (auto color = t.get<sol::optional<Color>>("color")) options.Color(*color);
+            }
+            return bool(p.AddHistogram(sequence<double>(samples), options));
+        },
         "SetTitle", &Plot::SetTitle,
         "SetXAxisTitle", &Plot::SetXAxisTitle,
         "SetYAxisTitle", &Plot::SetYAxisTitle,

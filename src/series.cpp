@@ -45,6 +45,14 @@ std::unique_ptr<elem_markers> marker_path(const series_record& s) {
     return path;
 }
 
+void rectangle(elem_path& path, double left, double bottom, double right, double top) {
+    path.move_to(left, bottom);
+    path.line_to(right, bottom);
+    path.line_to(right, top);
+    path.line_to(left, top);
+    path.close_polygon();
+}
+
 void caption(sg_group& group, const char *label, double x, double y, elem_color ink) {
     auto text = std::make_unique<graphics::text>(label, 12);
     text->set_point(x, y);
@@ -57,6 +65,11 @@ legend series_book::make_legend(elem_color ink) const {
     for (const auto& s : records) {
         if (s.label.empty()) continue;
         sg_group key;
+        if (s.histogram) {
+            auto swatch = std::make_unique<elem_path>();
+            rectangle(*swatch, 3, -5, 25, 5);
+            key.add(swatch.release(), rgba(0), 0, rgba(s.color), property::fill);
+        }
         if (auto line = line_path(s.line)) {
             line->move_to(0, 0);
             line->line_to(28, 0);
@@ -112,6 +125,7 @@ elem_series_status plot::add_series(const double *x, const char *const *labels, 
     category_map slots;
     const bool install_ticks = labels && !m_series.categorical();
     if (labels) {
+        if (m_series.has_histogram()) return elem_series_axis_conflict;
         if (m_x_axis.logarithmic || (m_x_axis.use_categories && install_ticks) ||
             (!install_ticks && m_x_axis.categories.size() != n))
             return elem_series_axis_conflict;
@@ -160,9 +174,42 @@ elem_series_status plot::add_series(const double *x, const char *const *labels, 
     if (line) drawing.add(std::make_unique<sg_element>(line.release(), rgba(s.color), s.width, rgba(0), property::stroke));
     if (marks) drawing.add(std::make_unique<sg_element>(marks.release(), rgba(0), 0, rgba(s.color), property::fill));
     drawing.append(std::move(notes));
+    append_series(std::move(s), std::move(drawing), labels != nullptr);
+    if (install_ticks) {
+        m_x_axis.categories.swap(slots);
+        m_x_axis.use_categories = true;
+        invalidate_layout();
+    }
+    return elem_series_ok;
+}
+
+elem_series_status plot::add_histogram(const elem::statistics::Histogram& h, const elem_histogram_options& o) {
+    if (m_x_axis.logarithmic || m_y_axis.logarithmic || m_series.categorical())
+        return elem_series_axis_conflict;
+    const auto color = o.has_color ? o.color : m_series.next_color(m_theme);
+    series_record s{o.label ? o.label : "", color, 0, 0, elem_line_none, elem_marker_none, true};
+    auto bars = std::make_unique<elem_path>();
+    for (size_t i = 0; i < h.counts.size(); ++i) {
+        const double left = h.edges[i], right = h.edges[i + 1];
+        double height = double(h.counts[i]);
+        if (o.density && height) {
+            height = h.Density(i);
+            if (!std::isfinite(height) || height <= 0) return elem_series_invalid_options;
+        }
+        // Empty end bins still contribute their edges to automatic limits.
+        rectangle(*bars, left, 0, right, height);
+    }
+    sg_drawable_list drawing;
+    drawing.add(std::make_unique<sg_element>(bars.release(), rgba(m_theme.background), 1,
+                                             rgba(color), property::fill | property::stroke));
+    append_series(std::move(s), std::move(drawing));
+    return elem_series_ok;
+}
+
+void plot::append_series(series_record s, sg_drawable_list drawing, bool categorical) {
     const bool update_key = m_series.location >= 0 && !s.label.empty();
     std::unique_ptr<legend> key;
-    m_series.add(std::move(s), labels != nullptr);
+    m_series.add(std::move(s), categorical);
     try {
         if (update_key) key = std::make_unique<legend>(make_legend());
         append_drawables(std::move(drawing));
@@ -170,12 +217,9 @@ elem_series_status plot::add_series(const double *x, const char *const *labels, 
         m_series.undo_add();
         throw;
     }
-    if (install_ticks) {
-        m_x_axis.categories.swap(slots);
-        m_x_axis.use_categories = true;
+    if (update_key) {
+        m_legend[m_series.location] = std::move(key);
+        invalidate_layout();
     }
-    if (update_key) m_legend[m_series.location] = std::move(key);
-    if (install_ticks || update_key) invalidate_layout();
-    return elem_series_ok;
 }
 }

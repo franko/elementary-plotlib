@@ -20,6 +20,7 @@ endif
 
 libelem_include = include_directories('include')
 install_headers('include/elem/elem_cpp.h', subdir: 'elem')
+install_headers('include/elem/histogram.h', subdir: 'elem')
 install_headers('include/elem/elem_c.h', subdir: 'elem')
 install_headers('include/elem/elem.h', subdir: 'elem')
 install_headers('include/elem/elem_utils.h', subdir: 'elem')

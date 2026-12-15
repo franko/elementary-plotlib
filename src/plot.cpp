@@ -649,6 +649,7 @@ void plot::unset_limits()
 
 bool plot::set_axis_logarithmic(axis_e dir, bool logarithmic)
 {
+    if (logarithmic && m_series.has_histogram()) return false;
     auto& ax = get_axis(dir);
     if (ax.logarithmic == logarithmic) {
         return true;

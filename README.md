@@ -83,6 +83,52 @@ assert(plot:AddY({1, 4, 6, 8}, "-o", {label = "Measured", marker_size = 7}))
 plot:AutoLegend()
 ```
 
+### Histograms
+
+`plot.AddHistogram(samples)` plots counts with automatic equal-width bins.
+Use `Bins(n)` for a positive bin count or `Edges({...})` to specify the
+boundaries yourself. For example, to compare measured noise with a model:
+
+```cpp
+Plot plot;
+plot.AddHistogram(samples, HistogramOptions{}.Bins(32).Density().Label("Samples"));
+plot.AddXY(x, pdf, "-", SeriesOptions{}.Label("Normal model"));
+plot.AutoLegend();
+```
+
+`Density()` divides each count by the number of included samples and the bin
+width, so the total bar area is one, even for unequal widths. `Color` sets the
+fill. See [the sensor noise example](samples/plot-histogram.cpp).
+
+- Automatic bin count is `1 + ceil(log2(n))` for `n` finite samples (Sturges'
+  rule). Constant data uses a unit interval centered on the value, with one
+  bin by default. At most 1,000,000 bins are accepted.
+- Edges must be finite and strictly increasing. A value on an interior edge
+  goes into the bin to its right. The final bin includes its right endpoint.
+  Nonfinite and out-of-range samples are ignored. No included samples or
+  invalid bins return an error without adding a series.
+- Histograms require linear axes and cannot share an X axis with `AddCategories`.
+  The plot includes zero and the full bin range in automatic limits.
+
+In C, use `elem_plot_add_histogram(plot, samples, count, NULL)` for defaults
+or pass a zero-initialized `elem_histogram_options` with selected fields set.
+In Lua, use `plot:AddHistogram(samples, {bins = 32, density = true})`.
+
+For numerical work alone, include `<elem/histogram.h>`. The same calculation
+is available without creating a plot or initializing fonts:
+
+```cpp
+using namespace elem::statistics;
+Histogram h;
+const double edges[] = {0, 1, 3, 10};
+auto status = ComputeHistogram(samples.data(), samples.size(), h, {0, edges, 4});
+if (status == HistogramStatus::Ok) {
+    // h.edges, h.counts, h.included and h.Density(i) are available here.
+}
+```
+
+### Functions and markers
+
 Here an example of a plot with a function and some markers.
 
 ![Plot of function with markers](https://github.com/franko/elementary-plotlib/blob/master/sphinx-doc/manual/source/plot-function-example.png)

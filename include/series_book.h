@@ -11,6 +11,7 @@ struct series_record {
     elem_color color;
     float width, size;
     int line, marker;
+    bool histogram = false;
 };
 
 class series_book {
@@ -22,6 +23,10 @@ public:
     int location = -1;
 
     bool categorical() const { return first_category != 0; }
+    bool has_histogram() const {
+        for (const auto& s : records) if (s.histogram) return true;
+        return false;
+    }
     elem_color next_color(const elem_plot_theme& theme) const {
         return elem_plot_theme_color(&theme, records.size());
     }

@@ -374,6 +374,21 @@ struct DataView {
 enum class LineStyle { None = elem_line_none, Solid, Dashed, Dotted };
 enum class MarkerStyle { None = elem_marker_none, Circle, Square, Triangle, Plus, Cross };
 
+class HistogramOptions {
+public:
+    HistogramOptions& Label(std::string s) { label = std::move(s); return *this; }
+    HistogramOptions& Color(elem::Color c) { value.has_color = true; value.color = c; return *this; }
+    HistogramOptions& Bins(size_t n) { value.bins = n; has_bins = true; return *this; }
+    HistogramOptions& Edges(std::vector<double> v) { edges = std::move(v); has_edges = true; return *this; }
+    HistogramOptions& Density(bool enabled = true) { value.density = enabled; return *this; }
+private:
+    friend class Plot;
+    elem_histogram_options value{};
+    std::string label;
+    std::vector<double> edges;
+    bool has_bins = false, has_edges = false;
+};
+
 class SeriesOptions {
 public:
     SeriesOptions& Label(std::string s) { label = std::move(s); return *this; }
@@ -444,6 +459,7 @@ public:
     void SetLegend(Legend legend, LegendLocation location);
     SeriesResult AddXY(DataView x, DataView y, const char *format = "-", const SeriesOptions& options = {});
     SeriesResult AddY(DataView y, const char *format = "-", const SeriesOptions& options = {});
+    SeriesResult AddHistogram(DataView samples, const HistogramOptions& options = {});
     SeriesResult AddCategories(const std::vector<std::string>& labels, DataView y,
                                const char *format = "-", const SeriesOptions& options = {});
     bool AutoLegend(LegendLocation location = LegendLocation::Right);

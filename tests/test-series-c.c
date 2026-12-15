@@ -14,5 +14,10 @@ int exercise_series(elem_plot *p) {
     elem_legend *snapshot = elem_plot_make_legend(p);
     if (!snapshot) return 0;
     elem_legend_free(snapshot);
+    elem_plot_clear_layer(p);
+    elem_histogram_options hist = {0};
+    hist.bins = 2;
+    hist.label = "observations";
+    if (elem_plot_add_histogram(p, y, 2, &hist) != elem_series_ok) return 0;
     return 1;
 }

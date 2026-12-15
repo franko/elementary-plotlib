@@ -84,4 +84,21 @@ int main() {
     CHECK(svg(missing).find("skipped") == std::string::npos);
     CHECK(missing.SetAxisLogarithmic(yAxis));
     CHECK(!missing.AddY(std::vector<double>{-1, 0, NAN}));
+    Plot distribution;
+    CHECK(distribution.AutoLegend());
+    CHECK(distribution.PushLayer());
+    CHECK(distribution.AddHistogram(y, HistogramOptions{}.Edges({0, 2, 5}).Density().Label("density")));
+    auto histogram = svg(distribution);
+    CHECK(histogram.find("density</tspan>") != std::string::npos);
+    CHECK(!distribution.AddHistogram(y, HistogramOptions{}.Bins(0)));
+    CHECK(!distribution.AddHistogram(y, HistogramOptions{}.Bins(2).Edges({0, 1, 4})));
+    CHECK(!distribution.AddCategories({"a", "b", "c"}, y));
+    CHECK(!distribution.SetAxisLogarithmic(yAxis));
+    CHECK(svg(distribution) == histogram);
+    CHECK(distribution.PopLayer());
+    CHECK(distribution.SetAxisLogarithmic(yAxis));
+    CHECK(!distribution.AddHistogram(y));
+    CHECK(distribution.SetAxisLogarithmic(yAxis, false));
+    CHECK(distribution.AddHistogram(y));
+    CHECK(svg(distribution).find("density</tspan>") == std::string::npos);
 }

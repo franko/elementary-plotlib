@@ -272,6 +272,18 @@ elem_series_status elem_plot_add_y(elem_plot*, const double *y, size_t count,
 elem_series_status elem_plot_add_categories(elem_plot*, const char *const *labels, const double *y,
                                             size_t count, const char *format, const elem_series_options *options);
 bool elem_plot_auto_legend(elem_plot*, int location);
+/* Zero initialization selects automatic bins and counts. Supply either bins
+   or edges, never both. Density normalizes the total bar area to one. */
+typedef struct elem_histogram_options {
+    const char *label;
+    size_t bins;
+    const double *edges;
+    size_t edge_count;
+    elem_color color;
+    bool has_color, density;
+} elem_histogram_options;
+elem_series_status elem_plot_add_histogram(elem_plot*, const double *samples, size_t count,
+                                           const elem_histogram_options *options);
 elem_legend *elem_plot_make_legend(elem_plot*);
 void elem_legend_free(elem_legend *legend);
 /* The legend consumes the entry group on success and on failure. */

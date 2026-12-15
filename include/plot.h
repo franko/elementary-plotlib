@@ -32,6 +32,7 @@
 #include "sg_element.h"
 #include "legend.h"
 #include "series_book.h"
+#include "elem/histogram.h"
 #include "text.h"
 #include "plot_axis.h"
 #include "elem/elem_c.h"
@@ -267,6 +268,7 @@ public:
                                   const char*, elem_series_options);
     legend make_legend() const { return m_series.make_legend(m_theme.labels); }
     bool auto_legend(int location);
+    elem_series_status add_histogram(const elem::statistics::Histogram&, const elem_histogram_options&);
 
     void set_grid(bool enabled) {
         m_x_axis.grid = m_y_axis.grid = enabled;
@@ -482,6 +484,7 @@ private:
     std::vector<item_list> m_layers;
     series_book m_series;
     void clear_series(bool pop);
+    void append_series(series_record, sg_drawable_list, bool categorical = false);
     void refresh_legend();
 
     str m_title;
