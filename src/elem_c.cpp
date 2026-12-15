@@ -18,6 +18,8 @@
 #include "markers.h"
 #include "text.h"
 
+#include <cmath>
+
 static agg::rgba8 ColorToRgba8(const elem_color& c) {
     return agg::rgba8((c >> 24) & 0xff, (c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff);
 }
@@ -296,6 +298,61 @@ bool elem_plot_theme_preset(int preset, elem_plot_theme *theme) {
     default: return false;
     }
     return true;
+}
+
+namespace {
+// WCAG relative luminance of the opaque RGB components.
+double theme_luminance(elem_color color) {
+    auto linear = [](unsigned channel) {
+        const double s = channel / 255.0;
+        return s <= 0.04045 ? s / 12.92 : std::pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * linear((color >> 24) & 255) +
+           0.7152 * linear((color >> 16) & 255) +
+           0.0722 * linear((color >> 8) & 255);
+}
+
+double theme_contrast(double a, double b) {
+    return a > b ? (a + 0.05) / (b + 0.05) : (b + 0.05) / (a + 0.05);
+}
+
+elem_color theme_mix(elem_color color, unsigned target, unsigned amount) {
+    auto mix = [target, amount](unsigned channel) {
+        return (channel * (255 - amount) + target * amount + 127) / 255;
+    };
+    return (mix((color >> 24) & 255) << 24) | (mix((color >> 16) & 255) << 16) |
+           (mix((color >> 8) & 255) << 8) | 255;
+}
+}
+
+elem_color elem_plot_theme_color(const elem_plot_theme *theme, size_t index) {
+    if (!theme) return elem_color_none;
+    static constexpr elem_color on_light[elem_theme_color_count] = {
+        0x006cb8ff, 0xd13d20ff, 0x007c51ff, 0x8c4eb5ff,
+        0x875d00ff, 0x007c83ff, 0xb52e73ff, 0x4a5568ff
+    };
+    static constexpr elem_color on_dark[elem_theme_color_count] = {
+        0x56b4e9ff, 0xe69f00ff, 0x5fdb9bff, 0xf08fb6ff,
+        0xf0db5aff, 0x57d4d0ff, 0xbc9af0ff, 0xff8f71ff
+    };
+    const double background = theme_luminance(theme->background);
+    // Choose the end of the luminance range with the greatest contrast.
+    const bool use_light = (1.05 / (background + 0.05)) > ((background + 0.05) / 0.05);
+    const elem_color base = (use_light ? on_dark : on_light)[index % elem_theme_color_count];
+    if (theme_contrast(background, theme_luminance(base)) >= 3.0) return base;
+
+    // Custom mid-tone backgrounds may need more contrast. Blend only as far
+    // as necessary toward white or black, retaining as much hue as possible.
+    const unsigned target = use_light ? 255 : 0;
+    unsigned low = 0, high = 255;
+    while (low + 1 < high) {
+        const unsigned mid = (low + high) / 2;
+        if (theme_contrast(background, theme_luminance(theme_mix(base, target, mid))) >= 3.0)
+            high = mid;
+        else
+            low = mid;
+    }
+    return theme_mix(base, target, high);
 }
 
 bool elem_plot_set_theme(elem_plot *plot, const elem_plot_theme *theme) {

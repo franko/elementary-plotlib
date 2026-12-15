@@ -11,6 +11,10 @@ custom_ticks_test = executable('test-custom-ticks', ['test-custom-ticks.cpp', 't
     dependencies: libelemwin_dep, cpp_args: libelem_cflags, c_args: libelem_cflags)
 test('custom-ticks', custom_ticks_test, suite: 'core')
 
+theme_colors_test = executable('test-theme-colors', ['test-theme-colors.cpp', 'test-theme-colors-c.c'],
+    dependencies: libelem_dep, cpp_args: libelem_cflags, c_args: libelem_cflags)
+test('theme-colors', theme_colors_test, suite: 'core')
+
 foreach name : ['public-ownership', 'public-group']
     public_api = executable('test-' + name, 'test-' + name + '.cpp',
         dependencies: libelemwin_dep,

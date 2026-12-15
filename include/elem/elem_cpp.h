@@ -31,6 +31,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <functional>
 #include <initializer_list>
 #include <string>
@@ -53,6 +54,12 @@ inline PlotTheme Theme(ThemePreset preset) {
     PlotTheme result{};
     elem_plot_theme_preset(static_cast<int>(preset), &result);
     return result;
+}
+
+constexpr std::size_t ThemeColorCount = elem_theme_color_count;
+// Stateless, zero-based palette selection; indices wrap at ThemeColorCount.
+inline Color ThemeColor(const PlotTheme& theme, std::size_t index) {
+    return elem_plot_theme_color(&theme, index);
 }
 
 namespace color {

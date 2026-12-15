@@ -18,6 +18,10 @@ executable('plot-theme', 'plot-theme.cpp',
     dependencies: libelemwin_dep,
     cpp_args: libelem_cflags)
 
+executable('plot-theme-colors', 'plot-theme-colors.cpp',
+    dependencies: libelemwin_dep,
+    cpp_args: libelem_cflags)
+
 executable('plot-custom-ticks', 'plot-custom-ticks.cpp',
     dependencies: libelemwin_dep,
     cpp_args: libelem_cflags)

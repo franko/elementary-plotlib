@@ -91,6 +91,13 @@ enum elem_theme_preset { elem_theme_default, elem_theme_dark, elem_theme_slate, 
 /* Returns false for an unknown preset or a null output pointer. */
 bool elem_plot_theme_preset(int preset, elem_plot_theme *theme);
 
+enum { elem_theme_color_count = 8 };
+/* Return an opaque 0xRRGGBBAA drawing color for a zero-based index. Indices
+   wrap at elem_theme_color_count. The palette depends only on the opaque
+   background, with at least 3:1 contrast against it. Returns elem_color_none
+   if theme is NULL. Existing drawings are not recolored by a theme change. */
+elem_color elem_plot_theme_color(const elem_plot_theme *theme, size_t index);
+
 struct elem_rectangle {
     float x1, y1, x2, y2;
 };

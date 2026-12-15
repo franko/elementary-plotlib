@@ -122,6 +122,24 @@ meson compile -C build plot-custom-ticks
 ./build/samples/plot-custom-ticks
 ```
 
+Theme-compatible drawing colors
+---
+
+Use `elem::ThemeColor(theme, index)` in C++, or
+`elem_plot_theme_color(&theme, index)` in C, to choose an opaque drawing
+color that contrasts with the theme background. The zero-based index wraps at
+`elem::ThemeColorCount` (C: `elem_theme_color_count`); the caller owns the
+index and the helper keeps no state. Custom opaque backgrounds are supported.
+Changing a plot's theme does not recolor existing drawings.
+
+[`plot-theme-colors`](samples/plot-theme-colors.cpp) shows a row of colors on
+each built-in theme. The last two strokes repeat the first two after wrapping.
+
+```sh
+meson compile -C build plot-theme-colors
+./build/samples/plot-theme-colors
+```
+
 PNG, JPEG, and BMP export
 ---
 
