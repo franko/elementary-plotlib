@@ -72,6 +72,24 @@ meson compile -C build plot-navigation
 ./build/samples/plot-navigation
 ```
 
+Internal batch-append manual check
+---
+
+[`plot-batch-append`](samples/plot-batch-append.cpp) compares a prepared batch
+with separate additions in two panels. In the terminal, enter `a` to add a
+pending purple line, a blue data path, and a screen-sized yellow annotation;
+enter `c` to clear the top layer, or `q` to quit. Both panels should match,
+including their printed automatic data bounds. Resize or zoom to check that the
+annotation stays the same size, then use Home before checking layer clearing.
+If the window is closed directly, press Enter in the terminal to exit.
+
+This developer sample uses private headers; batch append is not a public API.
+
+```sh
+meson compile -C build plot-batch-append
+./build/samples/plot-batch-append
+```
+
 Log-scale example
 ---
 

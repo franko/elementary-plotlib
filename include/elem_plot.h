@@ -29,6 +29,9 @@ public:
         m_plot_agent.update_windows();
     }
 
+    // Lock for the batch, then notify windows and commit as for single additions.
+    void append_drawables_and_update(sg_drawable_list drawing);
+
     void add_window_link(elem_window *window, int slot_index) {
         m_plot_agent.add_window(window, slot_index);
     }

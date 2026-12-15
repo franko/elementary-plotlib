@@ -34,6 +34,15 @@ static void plot_update_windows_and_commit(elem_plot *plot) {
     elem_plot_commit_pending_draw(plot);
 }
 
+void elem_plot::append_drawables_and_update(sg_drawable_list drawing) {
+    if (!drawing.size()) return;
+    {
+        graphics::plot::drawing_context dc(*this);
+        graphics::plot::append_drawables(std::move(drawing));
+    }
+    plot_update_windows_and_commit(this);
+}
+
 elem_object *elem_object_copy(const elem_object *obj) {
     return obj->copy();
 }

@@ -151,6 +151,29 @@ void plot::add(std::unique_ptr<sg_drawable> elem)
     }
 }
 
+void plot::append_drawables(sg_drawable_list drawing)
+{
+    const auto count = drawing.size();
+    if (!count) return;
+
+    bool enlarge = false;
+    if (m_auto_limits) {
+        for (const auto& elem : drawing) {
+            if (!fit_inside(*elem)) {
+                enlarge = true;
+                break;
+            }
+        }
+    }
+    m_drawing_queue.append(std::move(drawing));
+    m_draw_end += count;
+    if (enlarge) {
+        m_bbox_updated = false;
+        m_limits_explicit = false;
+        invalidate_layout();
+    }
+}
+
 void plot::push_drawing_queue()
 {
     if (has_drawing_queue()) {

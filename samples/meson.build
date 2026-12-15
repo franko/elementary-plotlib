@@ -10,6 +10,10 @@ executable('plot-navigation', 'plot-navigation.cpp',
     dependencies: libelemwin_dep,
     cpp_args: libelem_cflags)
 
+executable('plot-batch-append', 'plot-batch-append.cpp',
+    dependencies: [libelemwin_dep, sdl_dep],
+    cpp_args: libelem_cflags)
+
 executable('plot-theme', 'plot-theme.cpp',
     dependencies: libelemwin_dep,
     cpp_args: libelem_cflags)

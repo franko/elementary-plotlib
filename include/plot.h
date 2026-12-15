@@ -276,6 +276,9 @@ public:
 
     void add(std::unique_ptr<sg_drawable> element);
 
+    // Caller holds the drawing lock, as for add().
+    void append_drawables(sg_drawable_list drawing);
+
     void add(sg_element element) {
         add(std::make_unique<sg_element>(std::move(element)));
     }

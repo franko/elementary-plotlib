@@ -1,5 +1,7 @@
 #include "plot.h"
 #include "canvas_path.h"
+#include "elem_window.h"
+#include "sg_group.h"
 
 #include <cmath>
 #include <cstdio>
@@ -278,6 +280,180 @@ void layer_scales() {
     bounds(p, {2, -5, 6, 8});
 }
 
+sg_drawable_list path_and_annotation(counts& c) {
+    sg_drawable_list drawing;
+    drawing.add(std::make_unique<sg_element>(element(c, 3, {2, 3, 7, 9})));
+    sg_group label;
+    label.add(element(c, 4, {0, 0, 24, 12}));
+    drawing.add(std::make_unique<sg_annotation>(std::move(label), 4, 5));
+    return drawing;
+}
+
+void batch_append() {
+    counts c;
+    for (bool logarithmic : {false, true}) {
+        for (bool commit : {false, true}) {
+            plot batch(plot::auto_limits), separate(plot::auto_limits);
+            for (plot* p : {&batch, &separate}) {
+                if (logarithmic) {
+                    require(p->set_axis_logarithmic(graphics::x_axis, true) &&
+                            p->set_axis_logarithmic(graphics::y_axis, true), "log setup failed");
+                }
+                p->add(element(c, 1, {1, 1, 2, 2}));
+                require(p->push_layer(), "batch base layer push failed");
+                p->add(element(c, 2, {1, 1, 3, 3})); // already pending
+            }
+            const auto prior = batch.pending_draws();
+            const auto generation = batch.layout_generation();
+            const auto content = batch.content_generation();
+            const bool redraw = batch.need_redraw();
+            batch.append_drawables({});
+            const auto empty = batch.pending_draws();
+            require(empty.begin == prior.begin && empty.end == prior.end &&
+                    batch.layout_generation() == generation && batch.content_generation() == content &&
+                    batch.need_redraw() == redraw, "empty batch changed plot state");
+
+            auto drawing = path_and_annotation(c);
+            batch.append_drawables(std::move(drawing));
+            auto individual = path_and_annotation(c);
+            for (auto& item : individual) separate.add(std::move(item));
+            const auto pending = batch.pending_draws();
+            require(pending.begin == prior.begin && pending.end == prior.end + 2,
+                    "batch lost pending draws or cursor positions");
+            bounds(batch, {1, 1, 7, 9});
+            bounds(separate, {1, 1, 7, 9});
+            const auto actual = render(batch, true), expected = render(separate, true);
+            order(actual, {2, 3, 4});
+            same_paints(actual, expected);
+            require(std::abs(actual.paints.back().bounds.x2 - actual.paints.back().bounds.x1 - 24) < 1e-9 &&
+                    std::abs(actual.paints.back().bounds.y2 - actual.paints.back().bounds.y1 - 12) < 1e-9,
+                    "batch annotation was scaled as data");
+            if (commit) {
+                batch.commit_pending_draw(); separate.commit_pending_draw();
+                same_paints(render(batch), render(separate));
+                order(render(batch), {1, 2, 3, 4});
+            }
+            batch.clear_current_layer(); separate.clear_current_layer();
+            bounds(batch, {1, 1, 2, 2}); bounds(separate, {1, 1, 2, 2});
+            same_paints(render(batch), render(separate));
+            order(render(batch), {1});
+            order(render(batch, true), {});
+        }
+    }
+    require(c.live() == 0 && c.copies == 0, "batch append cloned or leaked drawables");
+
+    // An annotation and a contained data path must not discard explicit limits.
+    plot p(plot::auto_limits);
+    require(p.set_limits({1, 1, 10, 10}), "explicit batch limits failed");
+    p.append_drawables(path_and_annotation(c));
+    bounds(p, {1, 1, 10, 10});
+    p.clear_current_layer();
+    bounds(p, {1, 1, 10, 10});
+
+    sg_drawable_list outside;
+    sg_group label;
+    label.add(element(c, 4, {0, 0, 100, 100}));
+    outside.add(std::make_unique<sg_annotation>(std::move(label), 500, 500));
+    outside.add(std::make_unique<sg_element>(element(c, 3, {2, 3, 12, 9})));
+    p.append_drawables(std::move(outside));
+    bounds(p, {2, 3, 12, 9});
+    p.clear_current_layer();
+    bounds(p, {0, 0, 0, 0});
+}
+
+struct batch_window : elem_window, graphics::display_window {
+    graphics::window_surface surface{"."};
+    elem_plot& target;
+    int requests = 0;
+    int uploads = 0;
+    const graphics::image* image = nullptr;
+    graphics::plot::draw_range observed{};
+
+    explicit batch_window(elem_plot& p) : target(p) {
+        surface.attach_window(this);
+        require(surface.attach(&p, "") == 0 && surface.resize(320, 240, 320, 240),
+                "batch window setup failed");
+        surface.render();
+    }
+    void set_layout(const char*) override {}
+    int attach(elem_plot*, const char*) override { return 0; }
+    void slot_refresh(unsigned) override {}
+    void start(unsigned, unsigned, unsigned) override {}
+    void wait() override {}
+    void close() override {}
+    graphics::window_surface* get_window_surface() override { return &surface; }
+    bool send_request(graphics::window_request request, int index) override {
+        require(request == graphics::window_request::update && index == 0, "wrong update request");
+        {
+            graphics::plot::drawing_context lock(target); // Update must run outside the plot lock.
+            observed = target.pending_draws();
+        }
+        ++requests;
+        surface.slot_refresh(index);
+        return true;
+    }
+    void update_region(const graphics::image& img, const agg::rect_i&) override {
+        image = &img;
+        ++uploads;
+    }
+};
+
+void batch_update() {
+    counts c;
+    elem_plot p(plot::auto_limits), separate(plot::auto_limits);
+    batch_window window(p), individual_window(separate);
+    p.add_window_link(&window, 0);
+    separate.add_window_link(&individual_window, 0);
+    for (elem_plot* target : {&p, &separate}) {
+        plot::drawing_context lock(*target);
+        target->add(element(c, 1));
+    }
+    p.append_drawables_and_update({});
+    require(window.requests == 0 && p.has_drawing_queue(), "empty batch updated or committed");
+    p.append_drawables_and_update(path_and_annotation(c));
+    require(window.requests == 1 && window.uploads == 1 &&
+            window.observed.begin == 0 && window.observed.end == 3,
+            "batch did not update once with all pending drawables");
+    require(!p.has_drawing_queue(), "batch did not commit after window update");
+    order(render(p), {1, 3, 4});
+    bounds(p, {1, 2, 7, 9});
+
+    auto drawing = path_and_annotation(c);
+    for (auto& item : drawing) {
+        {
+            plot::drawing_context lock(separate);
+            separate.add(std::move(item));
+        }
+        separate.update_windows();
+        {
+            plot::drawing_context lock(separate);
+            separate.commit_pending_draw();
+        }
+    }
+    require(individual_window.requests == 2 && individual_window.uploads == 2,
+            "separate additions did not refresh separately");
+    const auto pixels = [](const batch_window& w) {
+        require(w.image != nullptr, "window did not upload an image");
+        return std::vector<unsigned char>(w.image->buf(),
+            w.image->buf() + w.image->height() * w.image->stride_abs());
+    };
+    const auto expected = pixels(individual_window);
+    require(pixels(window) == expected, "batch window differs from separate additions");
+    window.surface.render();
+    require(pixels(window) == expected, "batch refresh differs from full redraw");
+
+    for (elem_plot* target : {&p, &separate}) {
+        {
+            plot::drawing_context lock(*target);
+            target->clear_current_layer();
+        }
+        target->update_windows();
+    }
+    require(pixels(window) == pixels(individual_window), "batch layer clear left different pixels");
+    window.surface.render();
+    require(pixels(window) == pixels(individual_window), "batch layer clear left stale pixels");
+}
+
 void composites() {
     counts c;
     {
@@ -356,6 +532,8 @@ int main() {
         storage();
         layers();
         layer_scales();
+        batch_append();
+        batch_update();
         composites();
         clone_exceptions();
     } catch (const std::exception& error) {
