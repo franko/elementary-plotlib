@@ -1,3 +1,7 @@
+executable('plot-series', 'plot-series.cpp',
+    dependencies: libelemwin_dep,
+    cpp_args: libelem_cflags)
+
 executable('plot-table', 'plot-table.cpp',
     dependencies: libelemwin_dep,
     cpp_args: libelem_cflags)

@@ -12,6 +12,29 @@
 namespace elem {
 
 template<class T>
+static std::vector<T> sequence(sol::table table) {
+    std::vector<T> values;
+    const auto count = table.size();
+    values.reserve(count);
+    for (size_t i = 1; i <= count; ++i) values.push_back(table.get<T>(i));
+    return values;
+}
+
+static SeriesOptions series_options(sol::optional<sol::table> options) {
+    SeriesOptions result;
+    if (!options) return result;
+    auto t = *options;
+    if (auto label = t.get<sol::optional<std::string>>("label")) result.Label(*label);
+    if (auto color = t.get<sol::optional<Color>>("color")) result.Color(*color);
+    if (auto width = t.get<sol::optional<float>>("width")) result.Width(*width);
+    if (auto size = t.get<sol::optional<float>>("marker_size")) result.MarkerSize(*size);
+    if (auto notes = t.get<sol::optional<sol::table>>("callouts")) result.Callouts(sequence<std::string>(*notes));
+    if (auto offset = t.get<sol::optional<sol::table>>("offset"))
+        result.CalloutOffset(offset->get<double>(1), offset->get<double>(2));
+    return result;
+}
+
+template<class T>
 static bool WritePng(T& obj, const char* file, unsigned w, unsigned h, sol::optional<double> ratio) {
     return obj.WritePng(file, w, h, ratio.value_or(1.0));
 }
@@ -115,6 +138,19 @@ void LuaOpenLibrary(lua_State *L) {
         }
     );
     elem.new_usertype<Plot>("Plot", sol::constructors<Plot(), Plot(unsigned)>(),
+        "AddXY", [](Plot& p, sol::table x, sol::table y, sol::optional<std::string> fmt, sol::optional<sol::table> opts) {
+            return bool(p.AddXY(sequence<double>(x), sequence<double>(y), fmt.value_or("-").c_str(), series_options(opts)));
+        },
+        "AddY", [](Plot& p, sol::table y, sol::optional<std::string> fmt, sol::optional<sol::table> opts) {
+            return bool(p.AddY(sequence<double>(y), fmt.value_or("-").c_str(), series_options(opts)));
+        },
+        "AddCategories", [](Plot& p, sol::table labels, sol::table y, sol::optional<std::string> fmt, sol::optional<sol::table> opts) {
+            return bool(p.AddCategories(sequence<std::string>(labels), sequence<double>(y), fmt.value_or("-").c_str(), series_options(opts)));
+        },
+        "AutoLegend", [](Plot& p, sol::optional<int> location) {
+            return p.AutoLegend(static_cast<LegendLocation>(location.value_or(elem_plot_right)));
+        },
+        "MakeLegend", &Plot::MakeLegend,
         "SetTitle", &Plot::SetTitle,
         "SetXAxisTitle", &Plot::SetXAxisTitle,
         "SetYAxisTitle", &Plot::SetYAxisTitle,

@@ -113,7 +113,7 @@ plot::plot(const plot& source, const drawing_context&) :
     m_trans(source.m_trans), m_drawing_queue(source.m_drawing_queue), m_clip_flag(source.m_clip_flag),
     m_need_redraw(source.m_need_redraw), m_rect(source.m_rect),
     m_changes_accu(source.m_changes_accu), m_changes_pending(source.m_changes_pending),
-    m_layers(source.m_layers),
+    m_layers(source.m_layers), m_series(source.m_series),
     m_title(source.m_title), m_x_axis(source.m_x_axis), m_y_axis(source.m_y_axis), m_theme(source.m_theme),
     m_auto_limits(source.m_auto_limits), m_limits_explicit(source.m_limits_explicit),
     m_bbox_updated(source.m_bbox_updated),
@@ -680,6 +680,7 @@ bool plot::set_axis_ticks(axis_e dir, const double* positions, const char* const
 {
     auto& ax = get_axis(dir);
     if (count && (!positions || !labels)) return false;
+    if (dir == x_axis && m_series.categorical()) return false;
     for (size_t i = 0; i < count; ++i) {
         if (!labels[i] || !std::isfinite(positions[i]) || (ax.logarithmic && positions[i] <= 0))
             return false;
@@ -692,10 +693,12 @@ bool plot::set_axis_ticks(axis_e dir, const double* positions, const char* const
     return true;
 }
 
-void plot::reset_axis_ticks(axis_e dir)
+bool plot::reset_axis_ticks(axis_e dir)
 {
+    if (dir == x_axis && m_series.categorical()) return false;
     disable_categories(dir);
     invalidate_layout();
+    return true;
 }
 
 bool plot::push_layer()
@@ -707,6 +710,7 @@ bool plot::push_layer()
         m_layers.reserve(m_layers.size() + 1);
         before_draw();
         push_drawing_queue();
+        m_series.push();
         m_layers.emplace_back();
     } catch (const std::bad_alloc&) {
         return false;
@@ -721,6 +725,7 @@ bool plot::pop_layer()
         return false;
 
     m_layers.pop_back();
+    clear_series(true);
 
     clear_drawing_queue();
     invalidate_layout();
@@ -739,6 +744,7 @@ void plot::invalidate_auto_bounds()
 
 void plot::clear_current_layer()
 {
+    clear_series(false);
     clear_drawing_queue();
     auto& layer = m_layers.back();
     layer.clear();

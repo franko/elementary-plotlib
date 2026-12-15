@@ -42,7 +42,9 @@ public:
     }
 
     str write_svg(int id, agg::rgba8 c, double h) override {
-        if (m_path_scaling.projection().scales.logarithmic()) {
+        // A lone SVG moveto has no segment on which to paint a marker.
+        // Emit its actual outline, notably for single-symbol legend keys.
+        if (m_path.total_vertices() == 1 || m_path_scaling.projection().scales.logarithmic()) {
             return elem_object::write_svg(id, c, h);
         }
         str marker_id;

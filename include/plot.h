@@ -31,6 +31,7 @@
 #include "rect.h"
 #include "sg_element.h"
 #include "legend.h"
+#include "series_book.h"
 #include "text.h"
 #include "plot_axis.h"
 #include "elem/elem_c.h"
@@ -184,6 +185,7 @@ public:
             m_drawing_mutex() {
         m_drawing_queue = std::move(source.m_drawing_queue);
         m_layers.swap(source.m_layers);
+        std::swap(m_series, source.m_series);
         for (unsigned k = 0; k < plot_legend_location_count; k++) {
             m_legend[k] = std::move(source.m_legend[k]);
         }
@@ -218,6 +220,7 @@ public:
         if (where < 0 || where >= plot_legend_location_count) {
             throw std::invalid_argument("invalid legend location");
         }
+        if (m_series.location == where) m_series.location = -1;
         m_legend[where] = std::move(value);
         invalidate_layout();
     }
@@ -226,6 +229,7 @@ public:
         if (where < 0 || where >= plot_legend_location_count) {
             throw std::invalid_argument("invalid legend location");
         }
+        if (m_series.location == where) m_series.location = -1;
         m_legend[where].reset();
         invalidate_layout();
     }
@@ -258,14 +262,18 @@ public:
     void unset_limits();
     bool set_axis_logarithmic(axis_e dir, bool logarithmic);
     bool set_axis_ticks(axis_e dir, const double* positions, const char* const* labels, size_t count);
-    void reset_axis_ticks(axis_e dir);
+    bool reset_axis_ticks(axis_e dir);
+    elem_series_status add_series(const double*, const char* const*, const double*, size_t,
+                                  const char*, elem_series_options);
+    legend make_legend() const { return m_series.make_legend(m_theme.labels); }
+    bool auto_legend(int location);
 
     void set_grid(bool enabled) {
         m_x_axis.grid = m_y_axis.grid = enabled;
         invalidate_layout();
     }
 
-    void set_theme(const elem_plot_theme& theme) { m_theme = theme; invalidate_layout(); }
+    void set_theme(const elem_plot_theme& theme) { m_theme = theme; refresh_legend(); invalidate_layout(); }
     elem_plot_theme theme() const { return m_theme; }
 
     axis_scales scales() const { return {m_x_axis.logarithmic, m_y_axis.logarithmic}; }
@@ -472,6 +480,9 @@ private:
     opt_rect<double> m_changes_pending;
 private:
     std::vector<item_list> m_layers;
+    series_book m_series;
+    void clear_series(bool pop);
+    void refresh_legend();
 
     str m_title;
 

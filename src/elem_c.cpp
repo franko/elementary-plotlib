@@ -445,6 +445,53 @@ void elem_plot_add_annotation(elem_plot *plot, elem_group *group, elem_point anc
     plot_update_windows_and_commit(plot);
 }
 
+static elem_series_status add_series(elem_plot *plot, const double *x, const char *const *labels,
+                                     const double *y, size_t n, const char *fmt, const elem_series_options *opt) {
+    if (!plot) return elem_series_invalid_data;
+    try {
+        graphics::plot::drawing_context lock(*plot);
+        auto status = plot->add_series(x, labels, y, n, fmt, opt ? *opt : elem_series_options{});
+        if (status != elem_series_ok) return status;
+    } catch (const std::bad_alloc&) {
+        return elem_series_allocation_failure;
+    }
+    plot_update_windows_and_commit(plot);
+    return elem_series_ok;
+}
+
+elem_series_status elem_plot_add_xy(elem_plot *p, const double *x, const double *y, size_t n,
+                                    const char *fmt, const elem_series_options *opt) {
+    return x ? add_series(p, x, nullptr, y, n, fmt, opt) : elem_series_invalid_data;
+}
+
+elem_series_status elem_plot_add_y(elem_plot *p, const double *y, size_t n,
+                                   const char *fmt, const elem_series_options *opt) {
+    return add_series(p, nullptr, nullptr, y, n, fmt, opt);
+}
+
+elem_series_status elem_plot_add_categories(elem_plot *p, const char *const *labels, const double *y,
+                                            size_t n, const char *fmt, const elem_series_options *opt) {
+    return labels ? add_series(p, nullptr, labels, y, n, fmt, opt) : elem_series_invalid_data;
+}
+
+bool elem_plot_auto_legend(elem_plot *plot, int location) {
+    if (!plot) return false;
+    {
+        graphics::plot::drawing_context lock(*plot);
+        if (!plot->auto_legend(location)) return false;
+    }
+    plot_update_windows_and_commit(plot);
+    return true;
+}
+
+elem_legend *elem_plot_make_legend(elem_plot *plot) {
+    if (!plot) return nullptr;
+    graphics::plot::drawing_context lock(*plot);
+    auto result = std::make_unique<elem_legend>();
+    result->value() = plot->make_legend();
+    return result.release();
+}
+
 elem_legend *elem_legend_new() {
     return new elem_legend{};
 }
@@ -515,7 +562,7 @@ bool elem_plot_reset_axis_ticks(elem_plot *plot, int axis) {
     if (!plot || (axis != elem_x_axis && axis != elem_y_axis)) return false;
     {
         graphics::plot::drawing_context dc(*plot);
-        plot->reset_axis_ticks(axis == elem_x_axis ? graphics::x_axis : graphics::y_axis);
+        if (!plot->reset_axis_ticks(axis == elem_x_axis ? graphics::x_axis : graphics::y_axis)) return false;
     }
     plot_update_windows_and_commit(plot);
     return true;

@@ -11,6 +11,10 @@ custom_ticks_test = executable('test-custom-ticks', ['test-custom-ticks.cpp', 't
     dependencies: libelemwin_dep, cpp_args: libelem_cflags, c_args: libelem_cflags)
 test('custom-ticks', custom_ticks_test, suite: 'core')
 
+series_test = executable('test-series', ['test-series.cpp', 'test-series-c.c'],
+    dependencies: libelemwin_dep, cpp_args: libelem_cflags, c_args: libelem_cflags)
+test('series', series_test, suite: 'core')
+
 theme_colors_test = executable('test-theme-colors', ['test-theme-colors.cpp', 'test-theme-colors-c.c'],
     dependencies: libelem_dep, cpp_args: libelem_cflags, c_args: libelem_cflags)
 test('theme-colors', theme_colors_test, suite: 'core')

@@ -1,0 +1,18 @@
+#include "elem/elem_c.h"
+
+int exercise_series(elem_plot *p) {
+    const double x[] = {0, 1}, y[] = {1, 4};
+    const char *names[] = {"A", "B"};
+    elem_series_options options = {0};
+    options.label = "points";
+    options.callouts = names;
+    options.callout_count = 2;
+    if (!elem_plot_auto_legend(p, elem_plot_right) ||
+        elem_plot_add_xy(p, x, y, 2, "o", &options) != elem_series_ok ||
+        elem_plot_add_categories(p, names, y, 2, NULL, NULL) != elem_series_ok ||
+        elem_plot_add_y(p, y, 2, "--", NULL) != elem_series_ok) return 0;
+    elem_legend *snapshot = elem_plot_make_legend(p);
+    if (!snapshot) return 0;
+    elem_legend_free(snapshot);
+    return 1;
+}

@@ -358,6 +358,44 @@ private:
     friend class Plot;
 };
 
+struct SeriesResult {
+    elem_series_status code;
+    explicit operator bool() const { return code == elem_series_ok; }
+};
+
+struct DataView {
+    const double *data;
+    size_t size;
+    DataView(const double *p, size_t n) : data(p), size(n) {}
+    template<size_t N> DataView(const double (&a)[N]) : DataView(a, N) {}
+    DataView(const std::vector<double>& v) : DataView(v.data(), v.size()) {}
+};
+
+enum class LineStyle { None = elem_line_none, Solid, Dashed, Dotted };
+enum class MarkerStyle { None = elem_marker_none, Circle, Square, Triangle, Plus, Cross };
+
+class SeriesOptions {
+public:
+    SeriesOptions& Label(std::string s) { label = std::move(s); return *this; }
+    SeriesOptions& Color(elem::Color c) { value.has_color = true; value.color = c; return *this; }
+    SeriesOptions& Width(float w) { value.width = w; return *this; }
+    SeriesOptions& MarkerSize(float s) { value.marker_size = s; return *this; }
+    SeriesOptions& Line(LineStyle s) { value.line = int(s); return *this; }
+    SeriesOptions& Marker(MarkerStyle s) { value.marker = int(s); return *this; }
+    SeriesOptions& Callouts(std::vector<std::string> names) {
+        callouts = std::move(names); has_callouts = true; return *this;
+    }
+    SeriesOptions& CalloutOffset(double x, double y) {
+        value.has_offset = true; value.dx = x; value.dy = y; return *this;
+    }
+private:
+    friend class Plot;
+    elem_series_options value{};
+    std::string label;
+    std::vector<std::string> callouts;
+    bool has_callouts = false;
+};
+
 class Plot {
 public:
     enum { ShowUnits = 1 << 0, AutoLimits = 1 << 1, ClipRegion = 1 << 2 };
@@ -404,6 +442,12 @@ public:
     // offset are in logical screen units. Annotations never change the limits.
     void AddAnnotation(Group group, Point anchor, Affine placement = Affine{});
     void SetLegend(Legend legend, LegendLocation location);
+    SeriesResult AddXY(DataView x, DataView y, const char *format = "-", const SeriesOptions& options = {});
+    SeriesResult AddY(DataView y, const char *format = "-", const SeriesOptions& options = {});
+    SeriesResult AddCategories(const std::vector<std::string>& labels, DataView y,
+                               const char *format = "-", const SeriesOptions& options = {});
+    bool AutoLegend(LegendLocation location = LegendLocation::Right);
+    Legend MakeLegend() const;
     void ClearLegend(LegendLocation location);
     bool PushLayer();
     bool PopLayer();
@@ -422,6 +466,8 @@ private:
     void UpdateWindowsAndCommitChanges();
 
     elem_plot *plot_impl_;
+    SeriesResult AddSeries(const double *x, const std::vector<std::string> *labels, DataView y,
+                           const char *format, const SeriesOptions& options);
 
     friend class Window;
 };

@@ -27,6 +27,62 @@ The [Elementary Plotlib reference manual](http://franko.github.io/elementary-plo
 Examples
 ========
 
+### Plotting data
+
+```cpp
+using namespace elem;
+InitializeFonts();
+Plot plot;
+const double x[] = {0, 1, 3, 5};
+const double measured[] = {1, 4, 6, 8};
+const double model[] = {2, 3, 5, 9};
+plot.AddXY(x, measured, "-o", SeriesOptions{}.Label("Measured"));
+plot.AddXY(x, model, "--", SeriesOptions{}.Label("Model"));
+plot.AutoLegend();
+plot.WriteSvg("response.svg", 800, 450);
+```
+
+`AddXY` accepts double arrays, `std::vector<double>` or `{pointer, count}`.
+`AddY(values)` uses zero-based indices. `AddCategories(labels, values, "-o")`
+uses the same positions with named ticks. All categorical additions must use
+the same labels. They own the X ticks until their layers are removed or cleared.
+Use `SetAxisTicks` with `AddXY` instead for irregularly spaced positions.
+
+The format is an optional line (`-`, `--`, `:`) followed by an optional
+marker (`o`, `s`, `^`, `+`, `x`). Use at least one; the default is `-`.
+For labelled scatter points, use `plot.AddXY(x, measured, "o",
+SeriesOptions{}.Callouts({"start", "", "peak", "end"}))`. An empty string
+skips a callout. Nonfinite pairs break lines and omit markers and callouts.
+Data and labels are copied during the call. Check the result in an `if` or
+inspect its `.code` for errors such as unequal array lengths.
+
+`SeriesOptions` supports `Color`, `Width`, `MarkerSize`, `Line(LineStyle::Dashed)`,
+`Marker(MarkerStyle::Square)` and `CalloutOffset(dx, dy)` in logical pixels.
+Explicit styles override the format. Each addition takes one palette position,
+including when a color is supplied. Low-level drawing calls take none.
+
+`AutoLegend()` tracks named additions on live layers. Pass a `LegendLocation`
+to move it. `ClearLegend` or `SetLegend` at its location stops automatic updates.
+`MakeLegend()` returns an independent snapshot for manual customization.
+See [the complete example](samples/plot-series.cpp).
+
+In C, pass arrays of the same length and a zero-initialized options structure
+or `NULL`. The return value is `elem_series_ok` on success:
+
+```c
+elem_series_options options = {0};
+options.label = "Measured";
+if (elem_plot_add_xy(plot, x, measured, 4, "-o", &options) == elem_series_ok)
+    elem_plot_auto_legend(plot, elem_plot_right);
+```
+
+In Lua, use sequences and an optional table after the format:
+
+```lua
+assert(plot:AddY({1, 4, 6, 8}, "-o", {label = "Measured", marker_size = 7}))
+plot:AutoLegend()
+```
+
 Here an example of a plot with a function and some markers.
 
 ![Plot of function with markers](https://github.com/franko/elementary-plotlib/blob/master/sphinx-doc/manual/source/plot-function-example.png)

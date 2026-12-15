@@ -389,6 +389,50 @@ void Plot::SetLimits(float x1, float y1, float x2, float y2) {
     elem_plot_set_limits(plot_impl_, x1, y1, x2, y2);
 }
 
+SeriesResult Plot::AddXY(DataView x, DataView y, const char *fmt, const SeriesOptions& options) {
+    if (x.size != y.size) return {elem_series_length_mismatch};
+    if (!x.data) return {elem_series_invalid_data};
+    return AddSeries(x.data, nullptr, y, fmt, options);
+}
+
+SeriesResult Plot::AddY(DataView y, const char *fmt, const SeriesOptions& options) {
+    return AddSeries(nullptr, nullptr, y, fmt, options);
+}
+
+SeriesResult Plot::AddCategories(const std::vector<std::string>& labels, DataView y,
+                                 const char *fmt, const SeriesOptions& options) {
+    if (labels.size() != y.size) return {elem_series_length_mismatch};
+    return AddSeries(nullptr, &labels, y, fmt, options);
+}
+
+SeriesResult Plot::AddSeries(const double *x, const std::vector<std::string> *labels, DataView y,
+                             const char *fmt, const SeriesOptions& options) {
+    if (options.has_callouts && options.callouts.size() != y.size) return {elem_series_length_mismatch};
+    auto o = options.value;
+    o.label = options.label.c_str();
+    std::vector<const char*> notes;
+    for (const auto& text : options.callouts) notes.push_back(text.c_str());
+    o.callouts = notes.empty() ? nullptr : notes.data();
+    o.callout_count = notes.size();
+    if (labels) {
+        std::vector<const char*> names;
+        for (const auto& text : *labels) names.push_back(text.c_str());
+        return {elem_plot_add_categories(plot_impl_, names.data(), y.data, y.size, fmt, &o)};
+    }
+    if (x) return {elem_plot_add_xy(plot_impl_, x, y.data, y.size, fmt, &o)};
+    return {elem_plot_add_y(plot_impl_, y.data, y.size, fmt, &o)};
+}
+
+bool Plot::AutoLegend(LegendLocation location) {
+    return elem_plot_auto_legend(plot_impl_, int(location));
+}
+
+Legend Plot::MakeLegend() const {
+    Legend result;
+    elem_legend_free(std::exchange(result.legend_impl_, elem_plot_make_legend(plot_impl_)));
+    return result;
+}
+
 void Plot::SetGrid(bool enabled) {
     elem_plot_set_grid(plot_impl_, enabled);
 }

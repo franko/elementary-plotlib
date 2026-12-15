@@ -220,10 +220,11 @@ bool elem_plot_set_axis_logarithmic(elem_plot *plot, int axis, bool logarithmic)
    match, positions must be finite (and positive on log axes), and labels must
    not be null. A zero count selects no ticks. Returns false without changing
    the axis on invalid input or allocation failure. Labels may be thinned to
-   avoid overlap. Custom ticks do not change plot limits. */
+   avoid overlap. Custom ticks do not change plot limits. X ticks cannot be
+   changed or reset while categorical data owns them. */
 bool elem_plot_set_axis_ticks(elem_plot *plot, int axis, const double *positions, size_t position_count,
                               const char *const *labels, size_t label_count);
-/* Restore automatically generated ticks. Returns false for an invalid axis. */
+/* Restore automatic ticks unless the axis is invalid or owned by categories. */
 bool elem_plot_reset_axis_ticks(elem_plot *plot, int axis);
 void elem_plot_set_limits(elem_plot *plot, float x0, float y0, float x1, float y1);
 void elem_plot_set_clip_mode(elem_plot *plot, bool flag);
@@ -244,6 +245,34 @@ void elem_plot_add(elem_plot *plot, elem_object *obj, elem_color stroke_color, f
 void elem_plot_add_group(elem_plot *plot, elem_group *group, elem_affine placement);
 void elem_plot_add_annotation(elem_plot *plot, elem_group *group, elem_point anchor, elem_affine placement);
 elem_legend *elem_legend_new(void);
+/* Zero initialize options. Zero sizes select defaults. Inputs are borrowed
+   only for this call. NULL format means a solid line. */
+typedef enum elem_series_status {
+    elem_series_ok, elem_series_invalid_data, elem_series_length_mismatch,
+    elem_series_invalid_format, elem_series_invalid_options, elem_series_axis_conflict,
+    elem_series_allocation_failure
+} elem_series_status;
+enum elem_series_line { elem_line_default, elem_line_none, elem_line_solid, elem_line_dashed, elem_line_dotted };
+enum elem_series_marker { elem_marker_default, elem_marker_none, elem_marker_circle, elem_marker_square,
+                          elem_marker_triangle, elem_marker_plus, elem_marker_cross };
+typedef struct elem_series_options {
+    const char *label;
+    const char *const *callouts;
+    size_t callout_count;
+    elem_color color;
+    float width, marker_size;
+    double dx, dy;
+    bool has_color, has_offset;
+    int line, marker;
+} elem_series_options;
+elem_series_status elem_plot_add_xy(elem_plot*, const double *x, const double *y, size_t count,
+                                    const char *format, const elem_series_options *options);
+elem_series_status elem_plot_add_y(elem_plot*, const double *y, size_t count,
+                                   const char *format, const elem_series_options *options);
+elem_series_status elem_plot_add_categories(elem_plot*, const char *const *labels, const double *y,
+                                            size_t count, const char *format, const elem_series_options *options);
+bool elem_plot_auto_legend(elem_plot*, int location);
+elem_legend *elem_plot_make_legend(elem_plot*);
 void elem_legend_free(elem_legend *legend);
 /* The legend consumes the entry group on success and on failure. */
 void elem_legend_add_group(elem_legend *legend, elem_group *entry);
