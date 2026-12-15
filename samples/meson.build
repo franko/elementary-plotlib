@@ -2,6 +2,10 @@ executable('plot-series', 'plot-series.cpp',
     dependencies: libelemwin_dep,
     cpp_args: libelem_cflags)
 
+executable('plot-series-2', 'plot-series-2.cpp',
+    dependencies: libelemwin_dep,
+    cpp_args: libelem_cflags)
+
 executable('plot-table', 'plot-table.cpp',
     dependencies: libelemwin_dep,
     cpp_args: libelem_cflags)
