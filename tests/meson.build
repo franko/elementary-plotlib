@@ -20,6 +20,10 @@ histogram_math = executable('test-histogram-math', ['test-histogram-math.cpp', '
     include_directories: libelem_include)
 test('histogram-math', histogram_math, suite: 'core')
 
+qq_math = executable('test-normal-qq-math', ['test-normal-qq-math.cpp', '../src/normal_qq.cpp'],
+    include_directories: libelem_include)
+test('normal-qq-math', qq_math, suite: 'core')
+
 theme_colors_test = executable('test-theme-colors', ['test-theme-colors.cpp', 'test-theme-colors-c.c'],
     dependencies: libelem_dep, cpp_args: libelem_cflags, c_args: libelem_cflags)
 test('theme-colors', theme_colors_test, suite: 'core')

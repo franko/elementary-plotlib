@@ -474,6 +474,22 @@ elem_series_status elem_plot_add_categories(elem_plot *p, const char *const *lab
     return labels ? add_series(p, nullptr, labels, y, n, fmt, opt) : elem_series_invalid_data;
 }
 
+elem_series_status elem_plot_add_normal_qq(elem_plot *plot, const double *samples, size_t count,
+                                           const elem_normal_qq_options *options) {
+    if (!plot) return elem_series_invalid_data;
+    try {
+        elem::statistics::NormalQQ qq;
+        if (!elem::statistics::ComputeNormalQQ(samples, count, qq)) return elem_series_invalid_data;
+        graphics::plot::drawing_context lock(*plot);
+        auto result = plot->add_normal_qq(qq, options ? *options : elem_normal_qq_options{});
+        if (result != elem_series_ok) return result;
+    } catch (const std::bad_alloc&) {
+        return elem_series_allocation_failure;
+    }
+    plot_update_windows_and_commit(plot);
+    return elem_series_ok;
+}
+
 elem_series_status elem_plot_add_histogram(elem_plot *plot, const double *samples, size_t count,
                                            const elem_histogram_options *options) {
     if (!plot) return elem_series_invalid_data;

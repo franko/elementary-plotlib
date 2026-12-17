@@ -33,6 +33,7 @@
 #include "legend.h"
 #include "series_book.h"
 #include "elem/histogram.h"
+#include "elem/normal_qq.h"
 #include "text.h"
 #include "plot_axis.h"
 #include "elem/elem_c.h"
@@ -269,6 +270,7 @@ public:
     legend make_legend() const { return m_series.make_legend(m_theme.labels); }
     bool auto_legend(int location);
     elem_series_status add_histogram(const elem::statistics::Histogram&, const elem_histogram_options&);
+    elem_series_status add_normal_qq(const elem::statistics::NormalQQ&, const elem_normal_qq_options&);
 
     void set_grid(bool enabled) {
         m_x_axis.grid = m_y_axis.grid = enabled;

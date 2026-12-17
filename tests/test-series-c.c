@@ -19,5 +19,11 @@ int exercise_series(elem_plot *p) {
     hist.bins = 2;
     hist.label = "observations";
     if (elem_plot_add_histogram(p, y, 2, &hist) != elem_series_ok) return 0;
+    elem_plot_clear_layer(p);
+    if (elem_plot_add_normal_qq(p, y, 2, NULL) != elem_series_ok) return 0;
+    elem_normal_qq_options qq = {0};
+    qq.hide_reference = true;
+    qq.marker = elem_marker_square;
+    if (elem_plot_add_normal_qq(p, x, 2, &qq) != elem_series_ok) return 0;
     return 1;
 }

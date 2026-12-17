@@ -65,7 +65,7 @@ legend series_book::make_legend(elem_color ink) const {
     for (const auto& s : records) {
         if (s.label.empty()) continue;
         sg_group key;
-        if (s.histogram) {
+        if (s.kind == series_kind::histogram) {
             auto swatch = std::make_unique<elem_path>();
             rectangle(*swatch, 3, -5, 25, 5);
             key.add(swatch.release(), rgba(0), 0, rgba(s.color), property::fill);
@@ -125,7 +125,7 @@ elem_series_status plot::add_series(const double *x, const char *const *labels, 
     category_map slots;
     const bool install_ticks = labels && !m_series.categorical();
     if (labels) {
-        if (m_series.has_histogram()) return elem_series_axis_conflict;
+        if (m_series.requires_linear_axes()) return elem_series_axis_conflict;
         if (m_x_axis.logarithmic || (m_x_axis.use_categories && install_ticks) ||
             (!install_ticks && m_x_axis.categories.size() != n))
             return elem_series_axis_conflict;
@@ -183,11 +183,39 @@ elem_series_status plot::add_series(const double *x, const char *const *labels, 
     return elem_series_ok;
 }
 
+elem_series_status plot::add_normal_qq(const elem::statistics::NormalQQ& qq, const elem_normal_qq_options& o) {
+    if (m_x_axis.logarithmic || m_y_axis.logarithmic || m_series.categorical())
+        return elem_series_axis_conflict;
+    const int marker = o.marker ? o.marker : elem_marker_circle;
+    if (marker < elem_marker_circle || marker > elem_marker_cross ||
+        !std::isfinite(o.marker_size) || o.marker_size < 0) return elem_series_invalid_options;
+    const auto color = o.has_color ? o.color : m_series.next_color(m_theme);
+    series_record s{o.label ? o.label : "", color, 1.f, o.marker_size ? o.marker_size : 5.f,
+                    o.hide_reference ? elem_line_none : elem_line_dashed, marker, series_kind::normal_qq};
+    sg_drawable_list drawing;
+    if (auto reference = line_path(s.line)) {
+        const double left = qq.theoretical.front(), right = qq.theoretical.back();
+        const double low = std::fma(qq.slope, left, qq.intercept);
+        const double high = std::fma(qq.slope, right, qq.intercept);
+        if (!std::isfinite(low) || !std::isfinite(high)) return elem_series_invalid_data;
+        reference->move_to(left, low);
+        reference->line_to(right, high);
+        drawing.add(std::make_unique<sg_element>(reference.release(), rgba(color), s.width, rgba(0), property::stroke));
+    }
+    auto points = marker_path(s);
+    points->move_to(qq.theoretical.front(), qq.observed.front());
+    for (size_t i = 1; i < qq.observed.size(); ++i)
+        points->line_to(qq.theoretical[i], qq.observed[i]);
+    drawing.add(std::make_unique<sg_element>(points.release(), rgba(0), 0, rgba(color), property::fill));
+    append_series(std::move(s), std::move(drawing));
+    return elem_series_ok;
+}
+
 elem_series_status plot::add_histogram(const elem::statistics::Histogram& h, const elem_histogram_options& o) {
     if (m_x_axis.logarithmic || m_y_axis.logarithmic || m_series.categorical())
         return elem_series_axis_conflict;
     const auto color = o.has_color ? o.color : m_series.next_color(m_theme);
-    series_record s{o.label ? o.label : "", color, 0, 0, elem_line_none, elem_marker_none, true};
+    series_record s{o.label ? o.label : "", color, 0, 0, elem_line_none, elem_marker_none, series_kind::histogram};
     auto bars = std::make_unique<elem_path>();
     for (size_t i = 0; i < h.counts.size(); ++i) {
         const double left = h.edges[i], right = h.edges[i + 1];

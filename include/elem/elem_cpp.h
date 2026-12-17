@@ -374,6 +374,19 @@ struct DataView {
 enum class LineStyle { None = elem_line_none, Solid, Dashed, Dotted };
 enum class MarkerStyle { None = elem_marker_none, Circle, Square, Triangle, Plus, Cross };
 
+class NormalQQOptions {
+public:
+    NormalQQOptions& Label(std::string s) { label = std::move(s); return *this; }
+    NormalQQOptions& Color(elem::Color c) { value.has_color = true; value.color = c; return *this; }
+    NormalQQOptions& Marker(MarkerStyle s) { value.marker = int(s); return *this; }
+    NormalQQOptions& MarkerSize(float s) { value.marker_size = s; return *this; }
+    NormalQQOptions& Reference(bool enabled) { value.hide_reference = !enabled; return *this; }
+private:
+    friend class Plot;
+    elem_normal_qq_options value{};
+    std::string label;
+};
+
 class HistogramOptions {
 public:
     HistogramOptions& Label(std::string s) { label = std::move(s); return *this; }
@@ -460,6 +473,7 @@ public:
     SeriesResult AddXY(DataView x, DataView y, const char *format = "-", const SeriesOptions& options = {});
     SeriesResult AddY(DataView y, const char *format = "-", const SeriesOptions& options = {});
     SeriesResult AddHistogram(DataView samples, const HistogramOptions& options = {});
+    SeriesResult AddNormalQQ(DataView samples, const NormalQQOptions& options = {});
     SeriesResult AddCategories(const std::vector<std::string>& labels, DataView y,
                                const char *format = "-", const SeriesOptions& options = {});
     bool AutoLegend(LegendLocation location = LegendLocation::Right);

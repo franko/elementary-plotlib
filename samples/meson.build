@@ -1,3 +1,7 @@
+executable('plot-normal-qq', 'plot-normal-qq.cpp',
+    dependencies: libelemwin_dep,
+    cpp_args: libelem_cflags)
+
 executable('plot-histogram', 'plot-histogram.cpp',
     dependencies: libelemwin_dep,
     cpp_args: libelem_cflags)

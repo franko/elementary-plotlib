@@ -6,12 +6,13 @@
 #include <vector>
 
 namespace graphics {
+enum class series_kind { xy, histogram, normal_qq };
 struct series_record {
     std::string label;
     elem_color color;
     float width, size;
     int line, marker;
-    bool histogram = false;
+    series_kind kind = series_kind::xy;
 };
 
 class series_book {
@@ -23,8 +24,8 @@ public:
     int location = -1;
 
     bool categorical() const { return first_category != 0; }
-    bool has_histogram() const {
-        for (const auto& s : records) if (s.histogram) return true;
+    bool requires_linear_axes() const {
+        for (const auto& s : records) if (s.kind != series_kind::xy) return true;
         return false;
     }
     elem_color next_color(const elem_plot_theme& theme) const {

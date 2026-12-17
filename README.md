@@ -127,6 +127,40 @@ if (status == HistogramStatus::Ok) {
 }
 ```
 
+### Normal Q–Q plots
+
+Use `plot.AddNormalQQ(samples)` to compare measurements with a normal
+distribution. The horizontal axis shows standard normal quantiles; the
+vertical axis keeps the original measurement units. Approximately normal
+data follows a straight line. Points well above the line at the right end
+indicate unusually large measurements relative to the central spread.
+
+```cpp
+Plot plot;
+plot.SetXAxisTitle("Standard normal quantile");
+plot.SetYAxisTitle("Offset (mV)");
+plot.AddNormalQQ(samples, NormalQQOptions{}.Label("Sensor A").MarkerSize(5));
+plot.AutoLegend();
+```
+
+`Reference(false)` hides the dashed line. `Color` and `Marker` customize
+the series. Points and line share one legend entry and layer. The plot
+requires linear numeric axes and at least two finite observations. See
+[the sensor noise example](samples/plot-normal-qq.cpp).
+
+The calculation sorts a copy of the finite samples, retains ties and pairs
+observation `i` with the standard normal quantile at `(i + 0.5) / n`, starting
+at zero. The reference passes through the first and third quartiles, with
+sample quartiles interpolated at ranks `(n - 1) * p`. It describes the
+central spread; it is not a statistical test of normality.
+
+For calculations alone, include `<elem/normal_qq.h>` and call
+`elem::statistics::ComputeNormalQQ(data, count, result)` with an
+`elem::statistics::NormalQQ` result. It provides `theoretical`, `observed`,
+`intercept` and `slope`. The plotting calls in C and Lua are
+`elem_plot_add_normal_qq(plot, data, count, NULL)` and
+`plot:AddNormalQQ(samples, {label = "Sensor A", reference = true})`.
+
 ### Functions and markers
 
 Here an example of a plot with a function and some markers.

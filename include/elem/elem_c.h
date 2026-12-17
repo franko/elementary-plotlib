@@ -272,6 +272,17 @@ elem_series_status elem_plot_add_y(elem_plot*, const double *y, size_t count,
 elem_series_status elem_plot_add_categories(elem_plot*, const char *const *labels, const double *y,
                                             size_t count, const char *format, const elem_series_options *options);
 bool elem_plot_auto_legend(elem_plot*, int location);
+/* Zero initialization selects circles and a dashed quartile reference.
+   Requires at least two finite observations and linear numeric axes. */
+typedef struct elem_normal_qq_options {
+    const char *label;
+    elem_color color;
+    float marker_size;
+    int marker;
+    bool has_color, hide_reference;
+} elem_normal_qq_options;
+elem_series_status elem_plot_add_normal_qq(elem_plot*, const double *samples, size_t count,
+                                           const elem_normal_qq_options *options);
 /* Zero initialization selects automatic bins and counts. Supply either bins
    or edges, never both. Density normalizes the total bar area to one. */
 typedef struct elem_histogram_options {

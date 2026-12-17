@@ -395,6 +395,12 @@ SeriesResult Plot::AddXY(DataView x, DataView y, const char *fmt, const SeriesOp
     return AddSeries(x.data, nullptr, y, fmt, options);
 }
 
+SeriesResult Plot::AddNormalQQ(DataView samples, const NormalQQOptions& options) {
+    auto o = options.value;
+    o.label = options.label.c_str();
+    return {elem_plot_add_normal_qq(plot_impl_, samples.data, samples.size, &o)};
+}
+
 SeriesResult Plot::AddHistogram(DataView samples, const HistogramOptions& options) {
     auto o = options.value;
     if ((options.has_bins && !o.bins) || (options.has_edges && options.edges.size() < 2))

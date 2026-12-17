@@ -151,6 +151,17 @@ void LuaOpenLibrary(lua_State *L) {
             return p.AutoLegend(static_cast<LegendLocation>(location.value_or(elem_plot_right)));
         },
         "MakeLegend", &Plot::MakeLegend,
+        "AddNormalQQ", [](Plot& p, sol::table samples, sol::optional<sol::table> opts) {
+            NormalQQOptions options;
+            if (opts) {
+                auto t = *opts;
+                if (auto label = t.get<sol::optional<std::string>>("label")) options.Label(*label);
+                if (auto color = t.get<sol::optional<Color>>("color")) options.Color(*color);
+                if (auto size = t.get<sol::optional<float>>("marker_size")) options.MarkerSize(*size);
+                if (auto ref = t.get<sol::optional<bool>>("reference")) options.Reference(*ref);
+            }
+            return bool(p.AddNormalQQ(sequence<double>(samples), options));
+        },
         "AddHistogram", [](Plot& p, sol::table samples, sol::optional<sol::table> opts) {
             HistogramOptions options;
             if (opts) {

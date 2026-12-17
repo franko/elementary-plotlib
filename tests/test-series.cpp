@@ -101,4 +101,22 @@ int main() {
     CHECK(distribution.SetAxisLogarithmic(yAxis, false));
     CHECK(distribution.AddHistogram(y));
     CHECK(svg(distribution).find("density</tspan>") == std::string::npos);
+    Plot qq;
+    CHECK(qq.AutoLegend());
+    CHECK(qq.PushLayer());
+    CHECK(qq.AddNormalQQ(gaps, NormalQQOptions{}.Label("offsets")));
+    const auto output = svg(qq);
+    CHECK(output.find("offsets</tspan>") != std::string::npos);
+    CHECK(output.find("stroke-dasharray") != std::string::npos);
+    CHECK(!qq.AddNormalQQ(std::vector<double>{1, NAN}));
+    CHECK(!qq.AddNormalQQ(y, NormalQQOptions{}.Marker(MarkerStyle::None)));
+    CHECK(!qq.SetAxisLogarithmic(xAxis));
+    CHECK(!qq.AddCategories({"a", "b", "c"}, y));
+    CHECK(svg(qq) == output);
+    CHECK(qq.PopLayer());
+    CHECK(qq.SetAxisLogarithmic(yAxis));
+    CHECK(!qq.AddNormalQQ(y));
+    CHECK(qq.SetAxisLogarithmic(yAxis, false));
+    CHECK(qq.AddNormalQQ(y, NormalQQOptions{}.Reference(false).Marker(MarkerStyle::Cross)));
+    CHECK(svg(qq).find("stroke-dasharray") == std::string::npos);
 }
